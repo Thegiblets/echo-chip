@@ -580,6 +580,9 @@ t('flicker: stays in 0.2..1 and actually flickers', () => { const v = new Set();
 t('lightning: one strike per window, flash in 0..1', () => { let strikes = 0, prev = 0;
   for (let i = 0; i < EC.LIGHTNING_PERIOD * 10; i++) { const f = EC.lightning(i); if (f < 0 || f > 1) throw new Error(f); if (f === 1 && prev !== 1) strikes++; prev = f; }
   eq(strikes, 10); });
+t('dpad: centre is dead, cardinals single, diagonals double', () => {
+  eq(EC.dpadDirs(3, 2, 60).length, 0); eq(EC.dpadDirs(50, 0, 60).join(), 'right'); eq(EC.dpadDirs(-50, 3, 60).join(), 'left');
+  eq(EC.dpadDirs(0, -50, 60).join(), 'up'); eq(EC.dpadDirs(2, 50, 60).join(), 'down'); eq(EC.dpadDirs(40, -40, 60).sort().join(), 'right,up'); });
 t('governor: slow frames drop quality, fast frames restore it', () => { let g;
   for (let i = 0; i < 200; i++) g = EC.governor(g, 33); eq(g.level, 0);
   for (let i = 0; i < 700; i++) g = EC.governor(g, 16.7); eq(g.level, 2); });   // 60 Hz vsync must recover

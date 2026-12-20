@@ -538,6 +538,14 @@
   Object.assign(FOUNDRY, { weather: 'embers', amb: 'furnace', bgAvg: '#272429' });
   Object.assign(TOWERS, { weather: 'wind', amb: 'wind', bgAvg: '#253142' });
   Object.assign(TESTROOM, { weather: 'rain', amb: 'rain', bgAvg: '#0d1626' });
+  // Touch D-pad: offset from the pad centre (px) and pad radius -> held directions. Dead zone in the middle; diagonals hold two.
+  function dpadDirs(dx, dy, r) {
+    const out = [], d = Math.hypot(dx, dy); if (d < r * 0.22) return out;
+    const ang = Math.atan2(dy, dx) * 180 / Math.PI;   // 0 = right, 90 = down
+    if (Math.abs(ang) < 67.5) out.push('right'); if (Math.abs(ang) > 112.5) out.push('left');
+    if (ang < -22.5 && ang > -157.5) out.push('up'); if (ang > 22.5 && ang < 157.5) out.push('down');
+    return out;
+  }
   // Steps a one-shot animation lasts (for clearing b.act).
   function actSteps(anims, name) { const a = anims && anims[name]; return a ? Math.ceil(a.n * 60 / a.fps) : 30; }
   // Music: MIDI note → Hz.
@@ -548,7 +556,7 @@
     HUSK_W, HUSK_H, HUSK_ART_W, HUSK_ART_H, STUN_STEPS, WAVE_COST, WAVE_CD, WAVE_R_WEAK, WAVE_R_FULL, REFUND, DEATH_STEPS, atGoal, stepMagnet, stepCrates, resetCrates, collect, shardTarget, instLevel, PART_TEXT,
     MAG_RANGE, MAG_STR, EN_MAX, EN_DRAIN, EN_REGEN, EN_DELAY, CLIMB_SPEED, CHIP_W, CHIP_H, overlaps, STREET, buildSolids,
     BOOT_LINES, BOOT_RESULT, OPENING, SCENE_LEN, LINE_STEPS, createDirector, stepDirector, bootView, loadProgress, openingView, noteHz, chipFrame, actSteps, lineLen, VID_STEPS, IMPACT_AT,
-    PAL, HAZ_COLOR, contrast, rng, makeWeather, stepWeather, flicker, lightning, LIGHTNING_PERIOD, governor, Q_WEATHER };
+    PAL, HAZ_COLOR, contrast, rng, makeWeather, stepWeather, flicker, lightning, LIGHTNING_PERIOD, governor, Q_WEATHER, dpadDirs };
   if (typeof module !== 'undefined' && module.exports) module.exports = EC;
   else root.EC = EC;
 })(this);

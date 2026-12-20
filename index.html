@@ -12,13 +12,23 @@
   #pad .grp{display:flex;gap:10px;align-items:flex-end;pointer-events:auto}
   #pad button{width:56px;height:56px;border-radius:12px;border:2px solid #6f8fb0;background:#1e232bcc;color:#c9d6e3;font:600 14px monospace}
   #pad #mag{height:96px;background:linear-gradient(#3a4452cc 50%,#1e232bcc 50%)}
+  #dpad{display:none}
+  /* retro art buttons (assets/pad/*.png), on when the art loads */
+  #pad.art button{border:0;border-radius:0;background:center/contain no-repeat;color:transparent;font-size:0;image-rendering:pixelated;filter:drop-shadow(0 3px 0 #0008)}
+  #pad.art #dpad{display:block;width:132px;height:132px;background-image:url(assets/pad/dpad.png)} #pad.art #dpad.on{background-image:url(assets/pad/dpad_on.png)}
+  #pad.art .arrow{display:none}
+  #pad.art [data-a=jump]{width:78px;height:78px;background-image:url(assets/pad/jump.png)} #pad.art [data-a=jump].on{background-image:url(assets/pad/jump_on.png)}
+  #pad.art [data-a=wave]{width:78px;height:78px;background-image:url(assets/pad/wave.png)} #pad.art [data-a=wave].on{background-image:url(assets/pad/wave_on.png)}
+  #pad.art #mag{width:72px;height:118px;background-image:url(assets/pad/mag.png)} #pad.art #mag.push{background-image:url(assets/pad/mag_push.png)} #pad.art #mag.pull{background-image:url(assets/pad/mag_pull.png)}
+  #pad.art [data-a=pause]{width:44px;height:44px;align-self:flex-start;background-image:url(assets/pad/pause.png)} #pad.art [data-a=pause].on{background-image:url(assets/pad/pause_on.png)}
+  #pad.art button:active,#pad.art button.on{transform:translateY(2px)}
   @media (pointer:coarse){body.ingame #pad{display:flex}}
 </style>
 </head>
 <body>
 <canvas id="c" width="560" height="300"></canvas>
 <div id="pad">
-  <div class="grp"><button data-a="left">◀</button><button data-a="right">▶</button><button data-a="up">▲</button><button data-a="down">▼</button><button data-a="pause">II</button></div>
+  <div class="grp"><button id="dpad"></button><button class="arrow" data-a="left">◀</button><button class="arrow" data-a="right">▶</button><button class="arrow" data-a="up">▲</button><button class="arrow" data-a="down">▼</button><button data-a="pause">II</button></div>
   <div class="grp"><button id="mag">PUSH<br><br>PULL</button><button data-a="wave">WAVE</button><button data-a="jump">JUMP</button></div>
 </div>
 <script src="engine.js"></script>
@@ -50,8 +60,8 @@
 
   document.querySelectorAll('#pad button[data-a]').forEach(b => {
     const a = b.dataset.a;
-    b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); input.press(a, 'p'+e.pointerId); });
-    const up = e => input.release(a, 'p'+e.pointerId);
+    b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); input.press(a, 'p'+e.pointerId); b.classList.add('on'); });
+    const up = e => { input.release(a, 'p'+e.pointerId); b.classList.remove('on'); };
     b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
   });
   const mag = document.getElementById('mag'); const magHeld = {};
@@ -59,11 +69,24 @@
     const r = mag.getBoundingClientRect(), half = EC.magnetHalf(e.clientY, r.top, r.height), id = 'p'+e.pointerId;
     if (magHeld[id] && magHeld[id] !== half) input.release(magHeld[id], id);
     if (magHeld[id] !== half){ input.press(half, id); magHeld[id] = half; }
+    mag.className = half;
   }
   mag.addEventListener('pointerdown', e => { e.preventDefault(); mag.setPointerCapture(e.pointerId); magSet(e); });
   mag.addEventListener('pointermove', e => { if (magHeld['p'+e.pointerId]) magSet(e); });
-  const magUp = e => { const id = 'p'+e.pointerId; if (magHeld[id]){ input.release(magHeld[id], id); delete magHeld[id]; } };
+  const magUp = e => { const id = 'p'+e.pointerId; if (magHeld[id]){ input.release(magHeld[id], id); delete magHeld[id]; } mag.className = ''; };
   mag.addEventListener('pointerup', magUp); mag.addEventListener('pointercancel', magUp);
+  // D-pad art: one pad, direction from the touch angle (EC.dpadDirs); slide between directions without lifting.
+  const dpad = document.getElementById('dpad'), dHeld = {};
+  function dpadSet(e){
+    const r = dpad.getBoundingClientRect(), id = 'p'+e.pointerId, now = EC.dpadDirs(e.clientX - r.left - r.width/2, e.clientY - r.top - r.height/2, r.width/2), was = dHeld[id] || [];
+    was.forEach(a => { if (!now.includes(a)) input.release(a, id); }); now.forEach(a => { if (!was.includes(a)) input.press(a, id); });
+    dHeld[id] = now; dpad.classList.toggle('on', Object.values(dHeld).some(v => v.length));
+  }
+  dpad.addEventListener('pointerdown', e => { e.preventDefault(); dpad.setPointerCapture(e.pointerId); dpadSet(e); });
+  dpad.addEventListener('pointermove', e => { if (dHeld['p'+e.pointerId]) dpadSet(e); });
+  const dUp = e => { const id = 'p'+e.pointerId; (dHeld[id] || []).forEach(a => input.release(a, id)); delete dHeld[id]; dpad.classList.toggle('on', Object.values(dHeld).some(v => v.length)); };
+  dpad.addEventListener('pointerup', dUp); dpad.addEventListener('pointercancel', dUp);
+  { const t = new Image(); t.onload = () => document.getElementById('pad').classList.add('art'); t.src = 'assets/pad/dpad.png'; }   // fallback: plain buttons
 
   // ---- Assets: optional PNGs, code fallback (D17) ----
   const IMG = {};

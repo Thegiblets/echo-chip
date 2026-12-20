@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### 2026-12-20 — Retro touch buttons
+- James's button sheet (`../echo-chip-raw/src/pad-buttons.jpg`) → `tools/slice_pad.py` → `assets/pad/*.png` (up + pressed states; magnet has push-pressed and pull-pressed).
+- Phone pad uses the art: one round D-pad (direction from touch angle via `EC.dpadDirs`, dead centre, diagonals, slide without lifting), amber JUMP, cyan WAVE, split PUSH/PULL, small pause. Pressed art + 2 px sink while held. Falls back to plain buttons if the art doesn't load. Tests: 120 passing.
+
 ### 2026-12-20 — Phase 4: Atmosphere
 - Spec `docs/specs/phase-4.md`. Palette moved to `EC.PAL`; `EC.contrast` (WCAG) with per-level `bgAvg` — fragments, beacon amber, HUD text, LOST counter and hazard colour all ≥ 3:1 on every level (tested).
 - Weather per level (Scar rain, Foundry rising embers, Towers wind streaks), seeded and stepped at 60 Hz; Scar lightning with delayed thunder; unlit beacons flicker, lit ones cast a warm light pool; lava glow / cloud band at the death line; wet reflection on the Scar street.
