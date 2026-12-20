@@ -1,5 +1,7 @@
 Echo Chip — Complete Story Arc
 
+> **STET (N2, ruled 2026-12-20):** level numbers below are from the old 5-chapter plan. Shipped order (D21): 1 The Scar · 2 Foundry Graves · 3 Ascent Towers · 4 Sky Lab. The Deeps is not a level; its fragments live in the Towers side shaft (N8). Story lines are unchanged.
+
 🎭 The Noir Narrative
 
 Part One: The Fall
@@ -124,6 +126,8 @@ The recording ends. The question remains.
 Fragment 3: "The Witness"
 
 Near the exit gate, a holoterminal. A single file remains.
+
+> **STET (N5, ruled 2026-12-20):** the build has no exit gates. Read "exit gate" as the level's goal ledge (the Towers side-shaft exit). Line unchanged.
 
 "Prototype A-17 responded before command parse."
 
@@ -389,6 +393,8 @@ She stands slowly.
 "Do what you came to do. I won't stop you. I earned this."
 
 CHOOSE WHAT SURVIVES:
+
+> **STET (N4, ruled 2026-12-20):** the [R]/[M]/[A] keys are **CUT**. Per D10 the choice is made with verbs: WAVE = Ruin, PULL = Mercy, PUSH = Ascension, with a hold to commit (R7).
 
 [R] — RUIN
 Burn it all. Leave nothing.

@@ -549,6 +549,11 @@
       }
       if (p.goal && (gameT>>4)&1){ cx.fillStyle = '#e0a040'; cx.font = '8px monospace'; cx.textAlign = 'center'; cx.fillText('▲ SKY LAB', p.x+p.w/2, p.y-36); cx.textAlign = 'left'; }
     });
+    if (LV.sign){ const g = LV.sign, w = 104;   // N9: rusted Aethelburg sign (code-drawn)
+      cx.fillStyle = '#3a2410'; cx.fillRect(g.x+10, g.y+20, 3, 22); cx.fillRect(g.x+w-13, g.y+20, 3, 22);
+      cx.fillStyle = '#5a3a1c'; cx.fillRect(g.x, g.y, w, 22); cx.fillStyle = '#8a5a20'; cx.fillRect(g.x, g.y, w, 1);
+      cx.fillStyle = '#2a1a0c'; cx.fillRect(g.x+30, g.y+16, 9, 6); cx.fillRect(g.x+77, g.y+2, 5, 3);
+      txt(g.a, g.x+w/2, g.y+9, '#c9b48a', 7, 'center'); txt(g.b, g.x+w/2, g.y+18, P.red, 7, 'center'); }
     const touch = matchMedia('(pointer:coarse)').matches;   // Phase 5: faint wall hints
     (LV.hints || []).forEach(h => { if (h.need && !box.abil[h.need]) return;
       cx.globalAlpha = 0.55; txt(touch ? h.touch : h.key, h.x, h.y, P.pale, 8, 'center'); cx.globalAlpha = 1; });

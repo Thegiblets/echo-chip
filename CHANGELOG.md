@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### 2026-12-20 — Story bible + continuity fixes (STET)
+- `lore/BIBLE.md` canon ledger, DCR-001/002, rulings R1–R10; D25/D26 (story spine, bosses, ending rules).
+- Boot screen adds `BUFFER CYCLE ..... 99.4% // OVERFLOW IMMINENT` (R3), why Chip was ejected.
+- The Scar gets a code-drawn rusted sign near CP1: WELCOME TO AETHELBURG / THE SKY LIES (N9).
+
 ### 2026-12-20 — Field guide (D24)
 - First-encounter window with art (animated Chip, husk frames, part and beacon art), a kicker ("OH NO — THIS IS A HUSK", "PART RECOVERED"…), what it is, and a SURVIVE/TIP line. Once per save, stored with the story beats.
 - Entries: MOVEMENT (first level start), HUSK (first sighting), SHARD SENSE and SERVO ARM (pickup), BEACON (first checkpoint, teaches stand-still recall and the ghost). Keyboard or touch wording.

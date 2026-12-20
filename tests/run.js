@@ -344,6 +344,8 @@ function scarGateRun(servo) {   // from the y 490 ledge: jump, pull to the node,
 }
 t('Phase 5: Scar servo gate: pulling to the node reaches the roof', () => { eq(scarGateRun(true), true); });
 t('Phase 5: Scar servo gate: same moves without the Servo Arm fail', () => { eq(scarGateRun(false), false); });
+t('R3: boot shows the buffer overflow line', () => { eq(EC.BOOT_RESULT[7], '99.4% // OVERFLOW IMMINENT'); eq(EC.BOOT_LINES[6].trim().startsWith('MEMORY'), true); eq(EC.BOOT_LINES.length*EC.LINE_STEPS < EC.SCENE_LEN.boot, true); });
+t('N9: Scar has the Aethelburg sign', () => { eq(EC.TOWER.sign.a, 'WELCOME TO AETHELBURG'); eq(EC.TOWER.sign.b, 'THE SKY LIES'); });
 t('Phase 5: The Scar has its hints, servo hint gated on the part', () => { eq(EC.TOWER.hints.length, 4); eq(EC.TOWER.hints.filter(h => h.need === 'servo').length, 1); });
 t('levels: every level has one goal, a background and a name', () => {
   EC.LEVELS.forEach(L => { eq(L.plats.filter(p => p.goal).length, 1, L.name); if (!L.bg || !L.name) throw new Error('missing bg/name'); });

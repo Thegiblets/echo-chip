@@ -346,6 +346,7 @@
   checkpoints: [{ x: 260, y: 1185 }, { x: 250, y: 665 }, { x: 400, y: 490 }, { x: 160, y: 238 }],   // critique 09: CP on the gate ledge
   frags: [{ x: 440, y: 1000 }, { x: 110, y: 566 }, { x: 160, y: 225 }],
   anchors: [{ x: 430, y: 330 }],   // servo gate: in range from a standstill on the y 490 ledge; pull, drift left onto the y 322 roof
+  sign: { x: 200, y: 1150, a: 'WELCOME TO AETHELBURG', b: 'THE SKY LIES' },   // N9: rusted town sign near CP1
   hints: [   // Phase 5: faint wall text (keyboard / touch)
     { x: 70, y: 1500, key: '\u2190 \u2192 MOVE    SPACE JUMP', touch: 'D-PAD MOVE    JUMP' },
     { x: 165, y: 1530, key: 'SPACE AGAIN IN THE AIR', touch: 'JUMP AGAIN IN THE AIR' },   // critique 09: taught before the first high ledge
@@ -418,9 +419,9 @@
   const BOOT_LINES = [
     'VOSS-DYNE SYSTEMS  ARC-17 BOARD  REV 3.1', '',
     'ROM CHECK ........ ', 'RAM CHECK ........ ', 'MAGNET COIL ...... ', 'OPTIC ARRAY ...... ',
-    'MEMORY LATTICE ... ', '', '(C) 1987 VOSS-DYNE  ALL RIGHTS RESERVED',
+    'MEMORY LATTICE ... ', 'BUFFER CYCLE ..... ', '', '(C) 1987 VOSS-DYNE  ALL RIGHTS RESERVED',
   ];
-  const BOOT_RESULT = { 2: 'OK', 3: 'OK', 4: 'OK', 5: 'OK', 6: 'FRAGMENTED' };
+  const BOOT_RESULT = { 2: 'OK', 3: 'OK', 4: 'OK', 5: 'OK', 6: 'FRAGMENTED', 7: '99.4% // OVERFLOW IMMINENT' };   // R3: the buffer-overflow reason
   // vid = video panel key (assets.js EC_VIDEOS); hold = steps after typing finishes.
   // The first three clips are 3.0 s = 180 steps; the kick panel is timed to play once.
   const OPENING = [

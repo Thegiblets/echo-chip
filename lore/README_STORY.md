@@ -54,6 +54,8 @@ Part Unlocks Narrative Beat
 Core Fragment Basic movement, weak pulse "I'm still here. That's not nothing."
 Servo Arm Magnet pull and push "This hand. I remember it."
 Gyro Spine Air control, stable landing "I fell so many times. Not anymore."
+
+> **STET (N3, ruled 2026-12-20):** "air control, stable landing" is **CUT**. Per D12, Gyro Spine grants wall grip (air control is baseline). The bark line stays.
 Capacitor Lattice Stronger wave burst "The pulse. It's louder now. Like a heartbeat."
 Fabricator Node Self-repair, utility constructs "I can fix what they broke."
 Aegis Shell Larger frame, damage mitigation "They made me small so I'd be easy to break. I'm not small anymore."
@@ -71,6 +73,8 @@ Her voice logs reveal a woman caught between duty and guilt:
 · Log 09: "They want a tool. I think we built a witness."
 · Log 14: "I changed the report language. I called it instability because I was afraid."
 · Log 17: "If this reaches you, then you endured what I ordered. I do not deserve your mercy."
+
+> **STET (N6, ruled 2026-12-20):** canon Log 17 is the LORE_SNIPPETS text ("If you are hearing this, then you endured what I ordered…"). This README wording is a variant, not used in game. The Deeps "survived the drop" line is the in-memory variant from "The Order".
 · Log 22: "The lab is empty. Everyone's gone. But I hear footsteps. He's come home."
 
 ⚖️ The Choice
