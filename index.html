@@ -31,6 +31,7 @@
 <script src="assets/chip3.js"></script>
 <script src="assets/props.js"></script>
 <script src="assets/boss.js"></script>
+<script src="assets/voice/manifest.js"></script>
 <script>
 (function(){
   'use strict';
@@ -188,7 +189,7 @@
     if (scene === 'opening' && hasSave){ dir.scene = 'game'; dir.t = 0; scene = 'game'; }   // continue skips the opening
     if (scene === 'prologue'){ playMusic('drone'); lastLine = -1; }
     if (scene === 'opening'){ if (musicOn !== SONGS.drone) playMusic('drone'); lastLine = -1; }   // keep the drone running on from the prologue
-    if (scene === 'game'){ playMusic(null); showVid(null); document.body.classList.add('ingame'); if (pendingLevel !== null){ const d = readSave(); if (d){ fragsSaved = d.frags; story = EC.createStory(d.story); } loadLevel(pendingLevel, d ? { abil: d.abil, deaths: d.deaths } : {}); pendingLevel = null; }
+    if (scene === 'game'){ VO.stop(); playMusic(null); showVid(null); document.body.classList.add('ingame'); if (pendingLevel !== null){ const d = readSave(); if (d){ fragsSaved = d.frags; story = EC.createStory(d.story); } loadLevel(pendingLevel, d ? { abil: d.abil, deaths: d.deaths } : {}); pendingLevel = null; }
       else if (hasSave) continueGame(); else { clearSave(); loadLevel(0); } }
   }
   function anyStart(){ return input.pressed('jump') || input.pressed('pause') || input.pressed('wave') || input.pressed('push') || input.pressed('pull') || tapped; }
@@ -216,7 +217,7 @@
   function openMenu(id){ menus.push(EC.createMenu(id, mctx())); }
   function closeMenus(){ menus = []; menuHits = []; }
   function backMenu(){ menus.pop(); sfx.bad(); if (!menus.length && dir.scene === 'game') paused = false; }
-  function toTitle(){ save(); closeMenus(); paused = false; ambStop(); levelVideo(null); document.body.classList.remove('ingame'); dir.scene = 'title'; dir.t = 0; enter('title'); }
+  function toTitle(){ VO.stop(); save(); closeMenus(); paused = false; ambStop(); levelVideo(null); document.body.classList.remove('ingame'); dir.scene = 'title'; dir.t = 0; enter('title'); }
   function startNew(){ clearSave(); hasSave = false; story = EC.createStory(); closeMenus(); dir.scene = 'prologue'; dir.t = 0; enter('prologue'); }   // D29: prologue first
   function startGame(){ closeMenus(); dir.scene = 'game'; dir.t = 0; enter('game'); }
   function menuAct(r){
@@ -247,6 +248,45 @@
 
   // ---- Phase 4.6: story in play (EC.storyEvents decides; this shows it) ----
   let guideQ = [], lastLv = null, dbgStory = -1, offer = null, still = 0, story = EC.createStory(), thoughts = [], thought = null, panel = null, cardText = null, startPending = false;
+  // ---- Voice (D30): recorded assets/voice/<id>.mp3 if listed in the manifest, else browser speech with a per-speaker profile ----
+  const VO = (() => {
+    const files = new Set(window.EC_VOICE || []), synth = window.speechSynthesis;
+    // pitch 1 for humans: shifting pitch is what makes browser voices sound robotic. Chip keeps a low pitch on purpose.
+    const PROF = { narrator: { rate: 0.78, pitch: 0.9, gap: 650, want: /\b(christopher|guy|davis|roger|steffan|brian|george|ryan|daniel|thomas|uk english male)\b/i, male: 1 },   // deep, slow, long pauses
+                   chip: { rate: 0.9, pitch: 0.4, gap: 350, want: /\b(andrew|guy|davis|eric|christopher|mark|david|alex|fred)\b/i, male: 1 },
+                   voss: { rate: 0.86, pitch: 0.95, gap: 500, want: /\b(sonia|libby|aria|jenny|emma|michelle|samantha|zira|hazel|susan|karen|uk english female)\b/i } };
+    let voices = [], au = null;
+    const load = () => { voices = synth ? synth.getVoices().filter(v => /^en/i.test(v.lang)) : []; };
+    if (synth){ load(); synth.onvoiceschanged = load; }
+    // Best voice for a speaker: neural/"Natural"/online voices first (Edge, Windows 11, Chrome's Google voices), then name match, then en-GB/en-US.
+    const score = (v, P) => (/natural|neural|online|premium|enhanced/i.test(v.name) ? 8 : 0) + (/google/i.test(v.name) ? 4 : 0) + (P.want.test(v.name) ? 5 : 0)
+      + (/female|woman/i.test(v.name) === !P.male ? 1 : 0) + (/en-(GB|US)/i.test(v.lang) ? 1 : 0);
+    const best = (sp, not) => voices.filter(v => v !== not).sort((a, b) => score(b, PROF[sp]) - score(a, PROF[sp]))[0] || null;
+    const pick = sp => sp === 'chip' ? best('chip', best('narrator')) || best('chip') : best(sp);   // Chip never shares the narrator's voice
+    let seq = 0;
+    function stop(){ seq++; if (au){ au.pause(); au = null; } if (synth) synth.cancel(); }
+    function bed(){ if (!ac) return; const t = ac.currentTime; tone(55, t, 3.2, 'sine', 0.07, 0, 'music'); tone(82.4, t + 0.1, 2.8, 'triangle', 0.03, 0, 'music'); }   // low swell under the narrator
+    function speak(sp, text){
+      stop(); if (!ST.vo || !text) return; const id = EC.voiceId(sp, text);
+      if (files.has(id)){ au = new Audio('assets/voice/' + id + '.mp3'); au.volume = ST.vo / 10; au.play().catch(() => {}); return; }
+      if (!synth) return; const P = PROF[sp], v = pick(sp);
+      const parts = (text.match(/[^.!?]+[.!?'"”]*\s*/g) || [text]).map(t => t.trim()).filter(Boolean), my = ++seq;
+      if (sp === 'narrator') bed();
+      const next = i => { if (my !== seq || i >= parts.length) return;   // one sentence at a time, a held pause between them
+        const u = new SpeechSynthesisUtterance(parts[i]); u.rate = P.rate; u.pitch = P.pitch; u.volume = ST.vo / 10; if (v) u.voice = v;
+        u.onend = () => setTimeout(() => next(i + 1), P.gap); synth.speak(u); };
+      next(0);
+    }
+    let held = false;
+    function hold(on){ if (on === held) return; held = on; if (au){ if (on) au.pause(); else au.play().catch(() => {}); } if (synth){ if (on) synth.pause(); else synth.resume(); } }
+    return { speak, stop, hold };
+  })();
+  const voSeen = {};
+  function voTick(){   // speak whatever thought / memory / log / card just came on screen; stop when it is closed
+    if (panel !== voSeen.pa){ voSeen.pa = panel; if (panel && panel.form !== 'guide') VO.speak(panel.form === 'log' ? 'voss' : 'chip', panel.lines.join(' ')); else VO.stop(); }
+    if (cardText !== voSeen.ca){ voSeen.ca = cardText; if (cardText) VO.speak('chip', cardText.lines.slice(1).filter(Boolean).join(' ')); }
+    if (thought !== voSeen.th){ voSeen.th = thought; if (thought && !panel && !cardText) VO.speak('chip', thought.line); }
+  }
   function storyFrom(evs){
     EC.storyEvents(story, { level: lvIdx, run }, evs).forEach(b => {
       if (b.form === 'offer'){ offer = b; still = 0; return; }
@@ -305,11 +345,12 @@
       sceneSfx(); tapped = false; input.endStep(); return;
     }
     tapped = false;
-    muteAmb(paused || dir.scene !== 'game');
+    muteAmb(paused || dir.scene !== 'game'); VO.hold(paused || (dir.scene === 'game' && menus.length > 0));
     if (menus.length){ stepMenus(); input.endStep(); return; }
     if (input.pressed('pause')){ paused = true; openMenu('pause'); sfx.ok(); input.endStep(); return; }
     if (input.pressed('restart')){ keepFrags(); loadLevel(lvIdx, { cp: run.cp }); }   // retry from the current checkpoint, keep progress
     if (!panel && guideQ.length){ panel = guidePanel(guideQ.shift()); sfx.coin(); }
+    voTick();
     if (panel){ if (stepPanel(panel, panelLen())){ panel = null; sfx.ok(); } tapped = false; input.endStep(); return; }   // memory before the chapter card
     if (cardText){ if (stepPanel(cardText, cardText.lines.join('').length)){ cardText = null; sfx.ok(); } tapped = false; input.endStep(); return; }
     if (card > 0){ card--; if (card === 0) startPending = true; input.endStep(); return; }
@@ -356,12 +397,12 @@
     }
     if (dir.scene === 'prologue'){   // typing clicks on the cut-scene captions, a low thud on each new beat
       const v = EC.prologueView(dir.t);
-      if (!v.done && v.i !== lastLine){ lastLine = v.i; lastChars = -1; thunder(); }
+      if (!v.done && v.i !== lastLine){ lastLine = v.i; lastChars = -1; thunder(); VO.speak('narrator', EC.PROLOGUE[v.i].lines.filter(Boolean).join(' ')); }
       if (!v.done && !EC.PROLOGUE[v.i].crawl && v.chars !== lastChars && v.chars < EC.PROLOGUE[v.i].lines.join('').length){ lastChars = v.chars; if (v.chars % 2) sfx.type(); }
     }
     if (dir.scene === 'opening'){
       const v = EC.openingView(dir.t), L = EC.OPENING[v.i];
-      if (v.i !== lastLine){ lastLine = v.i; lastChars = -1; if (L.alarm) sfx.alarm(); if (L.impact){ sfx.impact(); shake = (L.vid && vidOk[L.vid]) ? 0 : 40; } }
+      if (v.i !== lastLine){ lastLine = v.i; lastChars = -1; if (!L.sys && !L.impact) VO.speak('narrator', L.t); if (L.alarm) sfx.alarm(); if (L.impact){ sfx.impact(); shake = (L.vid && vidOk[L.vid]) ? 0 : 40; } }
       if (v.chars !== lastChars && !L.impact){ lastChars = v.chars; if (v.chars % 2) sfx.type(); }
     }
     if (shake > 0) shake--;

@@ -121,6 +121,16 @@ t('prologue: every line is verbatim canon (README_STORY)', () => {
   EC.PROLOGUE.forEach(b => { const txt = b.lines.filter(Boolean).join(' ').replace(/\s+/g, ' ');
     txt.split(/(?<=[.:])\s/).forEach(sent => { if (!canon.includes(sent.trim())) throw new Error('not canon: ' + sent); }); });
 });
+t('voice: ids are stable, speaker-prefixed and unique (D30)', () => {
+  eq(EC.voiceId('chip', 'Continue.'), EC.voiceId('chip', 'Continue.')); eq(EC.voiceId('chip', 'a') !== EC.voiceId('voss', 'a'), true); eq(EC.voiceId('voss', 'x').startsWith('voss-'), true);
+  const L = EC.voiceLines(); eq(new Set(L.map(l => l.id)).size, L.length);
+});
+t('voice: prologue is the narrator, logs are Voss, thoughts and cards are Chip; system lines are silent', () => {
+  const L = EC.voiceLines(), by = w => L.filter(l => l.where.startsWith(w)).map(l => l.speaker);
+  eq(by('prologue').every(s => s === 'narrator'), true); eq(by('prologue').length, 4);
+  eq(L.filter(l => l.where.startsWith('VOICE LOG')).every(l => l.speaker === 'voss'), true); eq(by('chapter card').every(s => s === 'chip'), true);
+  eq(L.some(l => l.text.includes('EJECTION PROTOCOL')), false); eq(EC.defaultSettings().vo, 8);
+});
 t('boot: memory lattice reports FRAGMENTED', () => { eq(EC.BOOT_RESULT[6], 'FRAGMENTED'); });
 t('load: progress 0 → 1', () => { eq(EC.loadProgress(0), 0); eq(EC.loadProgress(EC.SCENE_LEN.load), 1); });
 t('opening: uses STORY_ARC lines verbatim', () => {
@@ -773,7 +783,7 @@ t('menu: confirms default to NO', () => { ['erase', 'quit', 'restart'].forEach(i
 t('menu: options left/right change and clamp a value', () => { const ctx = { settings: EC.defaultSettings() }, m = EC.createMenu('options', ctx);
   for (let i = 0; i < 20; i++) EC.stepMenu(m, keyIn('right'), ctx); eq(ctx.settings.music, 10);
   for (let i = 0; i < 20; i++) EC.stepMenu(m, keyIn('left'), ctx); eq(ctx.settings.music, 0); });
-t('menu: OK on a toggle flips it', () => { const ctx = { settings: EC.defaultSettings() }, m = EC.createMenu('options', ctx); m.i = 3;
+t('menu: OK on a toggle flips it', () => { const ctx = { settings: EC.defaultSettings() }, m = EC.createMenu('options', ctx); m.i = EC.menuRows('options', ctx).findIndex(r => r.id === 'scan');
   const r = EC.stepMenu(m, keyIn('jump'), ctx); eq(r.act, 'set'); eq(ctx.settings.scan, 0); });
 t('menu: level select locks levels not reached, shows fragments', () => {
   const r = EC.menuRows('levels', { hasSave: true, save: SV, frags: [[2, 3], [0, 3], [0, 3]] });

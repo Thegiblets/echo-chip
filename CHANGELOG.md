@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### 2026-12-20 — Voice (D30)
+- Narrator speaks the prologue and the opening's "you" lines; Chip speaks thoughts, memories, chapter cards and boss moments; Dr. Voss speaks her logs. Speech stops when a panel closes, holds on pause.
+- Browser speech now: picks neural "Natural"/Google voices first (Edge: Ryan for the narrator, Sonia for Voss), human voices at normal pitch, one sentence per utterance for natural pauses; Chip keeps a low synthetic pitch on a different voice than the narrator; recorded files in `assets/voice/<id>.mp3` take over line by line (`tools/voice_manifest.py`).
+- `tools/voice_script.js` → `docs/VOICE_SCRIPT.md`: all 60 lines with ids, voice and where they play. OPTIONS → VOICE. Tests: 191.
+
 ### 2026-12-20 — Scar props fix
 - Street props removed (car, dumpster, cones, barrier on the floor floated over the moving background). Cones and barriers reused as decor on ledges (`TOWER.decor`, drawn on each platform's surface, not solid). Test: each piece fits on its platform. Tests: 189.
 

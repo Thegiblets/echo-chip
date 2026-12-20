@@ -703,11 +703,11 @@
 
   // ---- Phase 4.5: menus (pure). ctx = { hasSave, save, settings, frags: [[got, total] per level] } ----
   const SETTINGS_KEY = 'echochip.settings.v1';
-  function defaultSettings() { return { music: 7, sfx: 8, amb: 6, scan: 1, q: 0, vid: 0, abl: 0 }; }
+  function defaultSettings() { return { music: 7, sfx: 8, amb: 6, vo: 8, scan: 1, q: 0, vid: 0, abl: 0 }; }
   function parseSettings(str) {
     const d = defaultSettings(); let o = null; try { o = JSON.parse(str); } catch (e) {}
     if (!o || typeof o !== 'object') return d;
-    const lim = { music: 10, sfx: 10, amb: 10, scan: 1, q: 1, vid: 2, abl: 1 };
+    const lim = { music: 10, sfx: 10, amb: 10, scan: 1, q: 1, vid: 2, abl: 1, vo: 10 };
     Object.keys(lim).forEach(k => { if (Number.isInteger(o[k])) d[k] = Math.max(0, Math.min(lim[k], o[k])); });
     return d;
   }
@@ -731,7 +731,7 @@
         return { id: 'level', level: i, label: (i + 1) + ' ' + (open ? n : '????????'), info: !built ? 'SOON' : open && f ? '\u25c6' + f[0] + '/' + f[1] : '', disabled: !open }; })
         .concat([{ id: 'back', label: 'BACK' }]);
     }
-    if (id === 'options') return [val('music', 'MUSIC', 10), val('sfx', 'SFX', 10), val('amb', 'AMBIENCE', 10),
+    if (id === 'options') return [val('music', 'MUSIC', 10), val('sfx', 'SFX', 10), val('amb', 'AMBIENCE', 10), val('vo', 'VOICE', 10),
       val('scan', 'SCANLINES', 1, ['OFF', 'ON']), val('q', 'QUALITY', 1, ['AUTO', 'LOW']), val('vid', 'ANIMATED BG', 2, ['AUTO', 'ON', 'OFF']), val('abl', 'ABILITY BUTTONS', 1, ['TOP RIGHT', 'TOP LEFT']), { id: 'back', label: 'BACK' }];
     return [{ id: 'back', label: 'BACK' }];   // controls, credits: content drawn by the page
   }
@@ -786,6 +786,25 @@
       body: ['The biggest husk in the Scar. Your pulse', 'clangs off its plating. When it flashes, it charges.'],
       tip: '[JUMP] twice over the charge, or [PUSH] to jam it. [WAVE] while it slumps.' },
   };
+  // ---- Voice (D30): narrator / chip / voss. Every spoken line has a stable id = speaker + hash of its text,
+  // so a recorded assets/voice/<id>.mp3 replaces browser speech line by line. System lines (sys) and UI are not voiced.
+  function voiceId(speaker, text) { let h = 5381; for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) >>> 0; return speaker + '-' + h.toString(36); }
+  // Every voiced line in the game, in play order, with where it is used: [{ id, speaker, text, where }].
+  function voiceLines() {
+    const out = [], seen = new Set(), add = (speaker, text, where) => { if (!text) return; const id = voiceId(speaker, text); if (seen.has(id)) return; seen.add(id); out.push({ id, speaker, text, where }); };
+    PROLOGUE.forEach((b, i) => add('narrator', b.lines.filter(Boolean).join(' '), 'prologue ' + (i + 1)));
+    OPENING.forEach(l => { if (!l.sys && !l.impact) add('narrator', l.t, 'opening'); });
+    STORY.intro.forEach((ls, L) => ls.forEach(l => add('chip', l, 'level ' + (L + 1) + ' start')));
+    Object.keys(STORY.zones).forEach(L => STORY.zones[L].forEach(z => add('chip', z.line, 'level ' + (+L + 1) + ' height')));
+    STORY.frags.forEach((ls, L) => ls.forEach((l, i) => add('chip', l, 'level ' + (L + 1) + ' fragment ' + (i + 1))));
+    add('chip', STORY.husk, 'first husk');
+    Object.keys(STORY.mono).forEach(k => add('chip', STORY.mono[k].join(' '), 'memory: ' + k));
+    Object.keys(STORY.logs).forEach(k => add('voss', STORY.logs[k].lines.join(' '), STORY.logs[k].title));
+    STORY.cards.forEach((c, L) => add('chip', c.slice(1).filter(Boolean).join(' '), 'chapter card ' + (L + 1)));
+    STORY.mono.enemy.forEach(l => add('chip', l, 'boss'));
+    STORY.deaths.forEach(l => add('chip', l, 'death'));
+    return out;
+  }
   function guideText(str, touch) {
     const K = touch ? { MOVE: 'DRAG LEFT SIDE \u25c0 \u25b6', JUMP: 'TAP RIGHT SIDE', UPDOWN: 'DRAG \u25b2 \u25bc', PULL: 'PULL', PUSH: 'PUSH', WAVE: 'WAVE' }
                     : { MOVE: '\u2190 \u2192', JUMP: 'SPACE', UPDOWN: '\u2191 \u2193', PULL: 'C', PUSH: 'X', WAVE: 'Z' };
@@ -852,7 +871,7 @@
     MAG_RANGE, MAG_STR, EN_MAX, EN_DRAIN, EN_REGEN, EN_DELAY, CLIMB_SPEED, CHIP_W, CHIP_H, overlaps, STREET, buildSolids,
     BOOT_LINES, BOOT_RESULT, OPENING, SCENE_LEN, LINE_STEPS, createDirector, stepDirector, bootView, loadProgress, openingView, PROLOGUE, prologueView, prologueStart, prologueLen, CRAWL_SPEED, CRAWL_LH, noteHz, chipFrame, actSteps, lineLen, VID_STEPS, IMPACT_AT,
     PAL, HAZ_COLOR, contrast, rng, makeWeather, stepWeather, flicker, lightning, LIGHTNING_PERIOD, governor, Q_WEATHER, dpadDirs, swipeDirs, swipeLeash, isTap, SWIPE_LEASH,
-    GUIDE, guideText, STORY, createStory, storyEvents, storyTake, storyNextOffer, SETTINGS_KEY, defaultSettings, parseSettings, menuRows, menuTitle, createMenu, stepMenu, tapMenu, LEVEL_NAMES };
+    GUIDE, guideText, voiceId, voiceLines, STORY, createStory, storyEvents, storyTake, storyNextOffer, SETTINGS_KEY, defaultSettings, parseSettings, menuRows, menuTitle, createMenu, stepMenu, tapMenu, LEVEL_NAMES };
   if (typeof module !== 'undefined' && module.exports) module.exports = EC;
   else root.EC = EC;
 })(this);
