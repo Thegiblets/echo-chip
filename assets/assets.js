@@ -1,0 +1,18 @@
+// Echo Chip asset manifest. Drop PNGs into assets/ with these names.
+// Uncomment a line once its PNG exists (missing files cause console 404s).
+// Any file that is missing falls back to art drawn in code, so the game always runs.
+// Draw at 560x300 (full screens) or native pixel size (sprites). Palette: ART_PROMPTS.md.
+window.EC_ASSETS = {
+  // bootLogo:  'assets/boot-logo.png',   // Voss-Dyne logo on boot screen (~120x40)
+  title:     'assets/title.png',       // full title screen, 560x300 (logo + PRESS START baked in; source art in ../echo-chip-raw/src)
+  titlePress:'assets/title-press.png', // letter mask for blinking PRESS START (made from title.png)
+  // logo:      'assets/logo.png',        // "ECHO CHIP" logo drawn over title (~300x80)
+  // crater:    'assets/opening-crater.png', // opening: impact crater, 560x300
+};
+// Video panels (MP4, no audio), played behind the canvas. Converted from James's GIFs / Gemini video.
+window.EC_VIDEOS = {
+  skylab: 'assets/opening-1-skylab.mp4',          // Sky Lab establishing shot (3 s)
+  lab:    'assets/opening-2-lab.mp4',             // Voss + A-17 "NON-COMPLIANT" (3 s)
+  kick:   'assets/opening-3-kick.mp4',            // Voss kicks A-17 overboard (3 s)
+  fall:   'assets/opening-4-fall-impact-wake.mp4',  // fall 0-5 s, impact 5.17 s, crater 6-14 s, wake 14-24 s
+};

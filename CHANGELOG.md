@@ -1,0 +1,69 @@
+# Changelog
+
+## [Unreleased]
+
+### 2026-12-20 — Slimmer download
+- Opening GIFs → MP4 (10.8 MB → 0.65 MB); all four opening clips now play as `<video>` panels (`EC_VIDEOS`). GIF code removed.
+- Source art moved out of the published repo to `../echo-chip-raw/src` (plus original GIFs/videos in `../echo-chip-raw/`); `tools/slice_props.py` reads from there (or `$EC_RAW`).
+
+### 2026-12-20 — Levels 2 + 3, ladders, level flow
+- Foundry Graves (`assets/src/foundry-2.jpg`) and Ascent Towers (`assets/src/towers-3.jpg`) added as 560×1680 levels with hand-traced catwalks/gantries. Their ledges are ~130 px apart, so ladders from the art + a few code-drawn beams (rust / steel) bridge them. Scar got 3 beams where gaps were too wide sideways.
+- Ladders: ↑/W or ↓/S to grab and climb, Space to let go, ↑ still jumps away from ladders; ▲▼ touch buttons. ↑/W is now its own 'up' action.
+- Level flow: title card per level; reaching the goal ledge loads the next; after level 3 "SKY LAB — TO BE CONTINUED". Lava/clouds send Chip back to the level start (until Phase 3). Keys 1–3 warp (debug).
+- Tests: 63 passing, incl. a start→goal reachability check (height + sideways distance + ladders) for every level.
+
+### 2026-12-20 — D21: 3 climbing levels + Sky Lab
+- v1 structure: Scar → Foundry Graves → Ascent Towers → Sky Lab (short level + Voss + endings). Ladder and ROADMAP Phases 5–7.5 updated.
+
+### 2026-12-20 — New Ch1 tower art
+- James's tall tower (`assets/src/tower-1.jpg`, 1152×3456) is now the level: 560×1680 (~5.6 screens), flooded street → overgrown floors → exposed girders → Sky Lab above. 20 platforms hand-traced to awning, scaffold, fire escape, balconies and girders; old building art kept in `assets/src/`. Tests: 54 passing.
+
+### 2026-12-20 — Phase 1 (in progress): tower level, double jump, camera
+- Background is now one tall image (`building.png`, 560×840, ~3 screens) — no more tiling. 14 one-way platforms traced from the orange balconies + 2 added scaffold beams; ▲ SKY LAB marker on the top ledge.
+- Movement: double jump, variable jump height, coyote + buffer (6 steps), fall-speed cap, drop-through with ↓/S. Vertical camera with deadzone, clamped to the level. `H` toggles platform/hitbox overlay; HUD shows height in m.
+- D20 logged. Tests: 54 passing (incl. no-tunnelling sweep, camera deadzone, every platform reachable).
+
+### 2026-12-20 — Solid props (early Phase 1 slice)
+- Car, cones, barrier, dumpster are solid: Chip is blocked from the sides, can land/stand on top, bumps head from below. Building stays background; husk stays walk-through until Phase 3.
+- `EC.STREET` layout + `EC.buildSolids` (insets per prop) in engine; `stepBox(b, input, solids)` resolves X then Y. Chip hitbox now 14×30 to match the sprite. Tests: 44 passing.
+
+### 2026-12-20 — Opening video: fall → impact → wake
+- Gemini made one 30 s clip (fall 0–11 s, impact flash 11.17 s, crater, close-up wake). Re-encoded to `assets/opening-4-fall-impact-wake.mp4` (640×360, no audio, 1.3 MB); raw files moved to `../echo-chip-raw/`.
+- Played in a `<video>` behind the canvas; the 7 lines from "Altitude loss critical" to "Directive unknown" are pinned to the clip (IMPACT on step 310, total 1440 after trimming 6 s of fall). Code flash/shake skipped over video; alarm tint limited to 3 s. Tests: 37 passing.
+
+### 2026-12-20 — Title screen art
+- James's generated title (`assets/src/title.jpg`) scaled to `assets/title.png` (560×300). Logo + PRESS START are baked in, so code-drawn logo/prompt only show as fallback; PRESS START pulses via a letter mask (`assets/title-press.png`); light rain overlay kept.
+
+### 2026-12-20 — Gemini critique 03 fixes
+- Music no longer floods notes after a hidden tab; IMPACT flash now uses line-local time (was invisible); GIF panel retries until loaded; husk moves in the fixed step; fractional scale on screens under 560×300; touch pad hidden until gameplay, pause button added; noise buffer reused; missing-asset entries commented out (no 404s). Tests: 35 passing.
+
+### 2026-12-20 — D19 vertical climb
+- Game is now an ascent to Voss: main path up, optional side shafts down for fragments; 560×300 kept with vertical camera. v1 chapters: Scar → Ascent Towers → Sky Lab. ROADMAP Phases 1, 5, 6 updated.
+
+### 2026-12-20 — Street props + husk
+- New art moved to `assets/src/` with readable names; `tools/slice_props.py` keys out magenta and writes `assets/props/*.png` + `assets/props.js`: dumpster, car, cones ×3, barrier, husk walk ×4, building background (200×300).
+- Game screen is now a placeholder demo street: parallax building, props, walking husk, noir grade + rain. No collision yet (Phase 1/3).
+
+### 2026-12-20 — Chip sprite
+- James's character sheet (`sprite/1000108220.png`) sliced by `tools/slice_sprites.py` into `assets/chip.png` + `assets/chip.js`: 25 frames, 37×34 cells, ~32 px tall. Anims: idle 4, run 4, jump 3, magnet 4, wave 3, hurt 3, down 4.
+- `EC.chipFrame` picks anim from state/input; sprite drawn feet-anchored on the box, flipped by facing. Tests: 34 passing.
+
+### 2026-12-20 — Phase 0.6 Front end (spec: `docs/specs/phase-0.6.md`)
+- Power-on prompt → Voss-Dyne ROM-check boot (memory lattice FRAGMENTED) → stripe loading screen → title (rain, skyline, PRESS START) → opening scene (STORY_ARC lines, typewriter, alarm, IMPACT flash + shake) → game.
+- Procedural chiptune title theme + drone + SFX (D3). Scanlines.
+- `assets/assets.js` manifest; PNGs optional with code fallback (D17). `.nojekyll` for GitHub Pages.
+- Opening uses three animated GIF panels (Sky Lab → NON-COMPLIANT → kick) shown behind the canvas, captions in a bottom band.
+- Tests: 28 passing (13 new). Pending: manual check, Gemini critique.
+
+### 2026-12-20 — Rebuild kickoff + Phase 0
+**Project**
+- Archived old build to `../echo-chip_retired` (full copy incl. git history, verified identical). New repo started with README, STORY_ARC, LORE_SNIPPETS carried over.
+- Gemini CLI adopted as critic. Critique 01 (design docs) and 02 (roadmap) saved as `gemini-critique-0N.md`.
+- Added `DECISIONS.md` (D1–D16), `ROADMAP.md` (Phases 0–8, measurable gates), `ART_PROMPTS.md` (concept-art prompts + palette).
+- D11 refined: logic lives in classic script `engine.js` (still works from file://, testable in Node).
+
+**Phase 0 — Skeleton** (spec: `docs/specs/phase-0.md`)
+- `engine.js`: fixed 60 Hz step with 5-step cap, keymap, input with per-source holds and one-step press edges, split-magnet helper, placeholder box physics.
+- `index.html`: integer-scaled pixelated 560×300 canvas, keyboard + touch pad (split PUSH/PULL button), pause, restart, steps/s readout, release-all on blur.
+- `tests/run.js`: 15 tests, all passing (`node tests/run.js`).
+- Pending for Phase 0 gate: manual check on desktop and phone (~60 steps/s, box moves/jumps).

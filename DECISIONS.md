@@ -1,0 +1,38 @@
+# Echo Chip — Decisions
+
+Rebuild from scratch (old build archived at `../echo-chip_retired`). Claude + James build; Gemini CLI critiques.
+
+| # | Date | Decision | Source |
+|---|---|---|---|
+| D1 | 2026-12-20 | Keep the ability ladder. Chip starts weak; levels are designed around each unlock. | Critique 01 #1 (rejected Gemini's fix) |
+| D2 | 2026-12-20 | First release = 3 chapters: Scar (surface), Deeps, Sky Lab. Foundry + Towers are post-launch. | Critique 01 #8 |
+| D3 | 2026-12-20 | Audio is procedural Web Audio only (rain, drones, blips). Voss logs are teletype text. | #2 |
+| D4 | 2026-12-20 | Touch: one split magnet button (top half = push, bottom half = pull), plus left/right/jump/wave. | #3, revised by critique 02 |
+| D5 | 2026-12-20 | Husks stay one-hit kill, with forgiving hitboxes and dense checkpoints. | #4 (partial) |
+| D6 | 2026-12-20 | Wave stun/break refunds energy. | #5 |
+| D7 | 2026-12-20 | Long lore only at checkpoints/transition cards; short barks in play. | #6 |
+| D8 | 2026-12-20 | Checkpoints pulse toward uncollected fragments. | #7 |
+| D9 | 2026-12-20 | Ghost replay keeps only the last failed run. | #9 |
+| D10 | 2026-12-20 | Ending choice is enacted: Pull = Mercy, Push = Ascension, Wave = Ruin. | #10 |
+| D11 | 2026-12-20 | Single `index.html` (must run from file://; ES modules don't). If it gets too big, add a tiny local server then split. | #8; critique 02 rejected modules-from-day-one |
+| D12 | 2026-12-20 | Air control is baseline from Phase 1. Gyro Spine grants wall grip instead. | Critique 02 |
+| D13 | 2026-12-20 | Fragment pointer is an early passive part in Ch1; Crown Antenna becomes an overload verb for the Voss confrontation. | Critique 02 |
+| D14 | 2026-12-20 | Atmosphere/palette pass happens before level building. | Critique 02 |
+| D15 | 2026-12-20 | Progress saved to localStorage (chapter, checkpoint, abilities, deaths). | Critique 02 |
+| D16 | 2026-12-20 | Every phase has a measurable "done when"; a debug overlay (Phase 0.5) supports testing. | Critique 02 |
+| D17 | 2026-12-20 | Host on GitHub Pages (static, relative paths, `.nojekyll`). James draws art/sprites as PNGs in `assets/`, listed in `assets/assets.js`; anything missing falls back to code-drawn art. Replaces "sprites are hand-built grids". | James |
+| D18 | 2026-12-20 | Front end (power-on, arcade boot, load, title, opening scene, chiptune) built now as Phase 0.6, ahead of the Phase 5 intro. | James |
+| D19 | 2026-12-20 | **Vertical climb.** The game is an ascent to Voss in the Sky Lab. Main path goes up; optional side shafts dive down for memory fragments. Screen stays 560×300; camera scrolls vertically (and horizontally where a floor is wider than the screen). Amends D2: v1 = Scar → Ascent Towers → Sky Lab; Deeps beats (Fragment 1 "The Order" — the termination order) live in the tower side shafts. STORY_ARC text kept, re-placed. | James |
+| D20 | 2026-12-20 | **Double jump is baseline** (needed for the vertical climb). Jump ~66 px, jump + double ~118 px; hold for height, tap for a hop; coyote 6 steps, buffer 6 steps. Platforms are one-way (jump up through, ↓/S to drop). Levels are tall single backgrounds with platforms traced from the art; gaps the art can't bridge get added scaffold beams. | James |
+| D21 | 2026-12-20 | **v1 = 3 climbing levels + Sky Lab.** 1 The Scar (ruined tower), 2 Foundry Graves (burning factory + smokestack), 3 Ascent Towers (cables, girders, clouds), 4 Sky Lab (short interior climb → Voss confrontation → D10 endings). The Deeps' "The Order" fragment lives in a side shaft. Amends D2 and D19. | James |
+
+## Ladder for the v1 release (D21)
+
+| Level | Unlocks |
+|---|---|
+| 1 The Scar | Core (move, jump, double jump, weak pulse) → Shard Sense (passive fragment pointer) → Servo Arm (pull/push) |
+| 2 Foundry Graves | Gyro Spine (wall grip — smokestack shafts) |
+| 3 Ascent Towers | Capacitor Lattice (full wave burst) |
+| 4 Sky Lab | Crown Antenna (overload verb, full archive) |
+
+Fabricator Node and Aegis Shell are deferred with Foundry/Towers.
