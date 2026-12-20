@@ -428,7 +428,7 @@
   }
   // ---- Level: Ch1 tower (background = assets/props/building.png from assets/src/tower-1.jpg, 560x1680) ----
   // plats hand-traced to ledges/balconies/fire escape in the art; floors are ~87 px apart (needs the double jump).
-  const TOWER = { name: 'THE SCAR', bg: 'building', bgVid: 'scar', beam: 'rust', props: 1, w: 560, h: 1680, floor: 1552, start: { x: 20 }, plats: [
+  const TOWER = { name: 'THE SCAR', bg: 'building', bgVid: 'scar', beam: 'rust', w: 560, h: 1680, floor: 1552, start: { x: 20 }, plats: [
     { x: 117, y: 1482, w: 93 },  { x: 358, y: 1460, w: 112 },                       // shop awning, street scaffold
     { x: 375, y: 1415, w: 85 },  { x: 375, y: 1330, w: 85 }, { x: 375, y: 1245, w: 85 }, // fire escape
     { x: 205, y: 1185, w: 129 }, { x: 70, y: 1101, w: 154 },
@@ -444,6 +444,9 @@
   frags: [{ x: 440, y: 1000 }, { x: 110, y: 566 }, { x: 160, y: 225 }],
   anchors: [{ x: 430, y: 330 }],   // servo gate: in range from a standstill on the y 490 ledge; pull, drift left onto the y 322 roof
   bosses: [{ type: 'crane', x: 276, y: 238 }],   // D28: Crane Mech on the top roof; goal locked until down
+  // Decor: cones and barriers on the ledges (drawn, not solid). y = the platform surface. Street props (car, dumpster) dropped: they floated on the moving background.
+  decor: [{ k: 'barrier', i: 0, x: 180, y: 1013 }, { k: 'cones', i: 1, x: 470, y: 838 }, { k: 'cones', i: 0, x: 456, y: 838 },
+    { k: 'cones', i: 2, x: 108, y: 406 }, { k: 'barrier', i: 0, x: 350, y: 322 }],
   sign: { x: 200, y: 1150, a: 'WELCOME TO AETHELBURG', b: 'THE SKY LIES' },   // N9: rusted town sign near CP1
   hints: [   // Phase 5: faint wall text (keyboard / touch)
     { x: 105, y: 1500, key: '\u2190 \u2192 MOVE    SPACE JUMP', touch: 'DRAG LEFT: MOVE    TAP RIGHT: JUMP' },

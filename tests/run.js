@@ -494,6 +494,9 @@ t('boss: wake and down give the guide and canon thoughts', () => {
   const b2 = EC.storyEvents(st, { level: 0 }, [{ type: 'boss_down', boss: 'prime' }]);
   eq(b2.map(x => x.lines[0]).join('|'), "I won't end like them.|I can't.");
 });
+t('Scar decor: every cone/barrier stands on a platform, nothing on the street', () => {
+  eq(EC.TOWER.props, undefined); EC.TOWER.decor.forEach(o => { global.window = global.window || {}; require('../assets/props.js'); const w = window.EC_PROPS[o.k].w; const ok = EC.TOWER.plats.some(p => p.y === o.y && o.x >= p.x && o.x + w <= p.x + p.w); if (!ok) throw new Error('floating ' + o.k + ' ' + o.x + ',' + o.y); });
+});
 t('Phase 5: The Scar has its hints, servo hint gated on the part', () => { eq(EC.TOWER.hints.length, 4); eq(EC.TOWER.hints.filter(h => h.need === 'servo').length, 1); });
 t('levels: every level has one goal, a background and a name', () => {
   EC.LEVELS.forEach(L => { eq(L.plats.filter(p => p.goal).length, 1, L.name); if (!L.bg || !L.name) throw new Error('missing bg/name'); });

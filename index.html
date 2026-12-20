@@ -563,7 +563,7 @@
     run = EC.createRun(i < 0 ? EC.TESTROOM : EC.LEVELS[i], { abil, deaths, cp: opts.cp, fragsGot: fragsSaved[i] });
     LV = run.L; box = run.b; levelVideo(LV.bgVid);
     if (!wx || wx.kind !== LV.weather) wx = EC.makeWeather(LV.weather, LV.weather === 'rain' ? 110 : 70, i + 11); ambStart(LV.amb);
-    solids = LV.props ? EC.buildSolids(EC.STREET, PR, LV.floor) : [];
+    solids = [];   // street props removed (they floated); decor on ledges is not solid
     camY = Math.min(Math.max(box.y - 150, 0), LV.h - EC.H); card = i < 0 || opts.cp >= 0 ? 0 : 150; bark = null;
     run.story = story.seen; if (lvIdx !== lastLv){ thoughts = []; thought = null; } lastLv = lvIdx; offer = null; startPending = card === 0;
     save();
@@ -587,8 +587,8 @@
     if (e.code === 'F2'){ e.preventDefault(); run.abil.shard = !run.abil.shard; }                                // debug: toggle Shard Sense
     if (e.code === 'F3'){ e.preventDefault(); run.abil.capacitor = !run.abil.capacitor; }                        // debug: toggle full wave
   });   // debug: show platforms/hitboxes
-  function prop(k, i, x){ const p = PR[k], im = IMG['prop_'+k]; if (!p || !im) return;
-    cx.drawImage(im, i*p.w, 0, p.w, p.h, Math.round(x), LV.floor - p.h + 1, p.w, p.h); }
+  function prop(k, i, x, y){ const p = PR[k], im = IMG['prop_'+k]; if (!p || !im) return;   // y = surface it stands on
+    cx.drawImage(im, i*p.w, 0, p.w, p.h, Math.round(x), Math.round((y == null ? LV.floor : y) - p.h + 1), p.w, p.h); }
   function drawTower(){
     const im = IMG['prop_'+LV.bg], lv = LV.bgVid && lvidOk[LV.bgVid] && LVIDS[LV.bgVid];
     // Still image always underneath; the video only on top once it is really playing (phones can load a video but refuse to play it,
@@ -678,8 +678,7 @@
     }
   }
   function drawProps(){
-    if (!LV.props) return;
-    EC.STREET.forEach(o => prop(o.k, o.i, o.x));
+    (LV.decor || []).forEach(o => prop(o.k, o.i, o.x, o.y));
   }
   // Crane Mech frame [row, col] from its state (rows: idle 0, slam 1, sweep 2, defeat 3).
   function craneFrame(k, B){   // [row, col]; rows from assets/boss.js (sheet 1 + sheet 2)

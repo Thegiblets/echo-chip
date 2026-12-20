@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### 2026-12-20 — Scar props fix
+- Street props removed (car, dumpster, cones, barrier on the floor floated over the moving background). Cones and barriers reused as decor on ledges (`TOWER.decor`, drawn on each platform's surface, not solid). Test: each piece fits on its platform. Tests: 189.
+
 ### 2026-12-20 — Prologue (D29)
 - NEW GAME → PROLOGUE → ejection opening → game. Crawl ("The sky never clears…" to "…awareness.") over the city, then cut scenes: the lab, the termination order, the sky lab. Verbatim README story lines; a test checks every sentence against `lore/README_STORY.md`.
 - Ken Burns zoom/pan, typed captions with clicks, thunder on each beat, fades through black, rain. A press skips one beat.
