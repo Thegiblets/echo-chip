@@ -6,6 +6,12 @@ window.EC_ASSETS = {
   // bootLogo:  'assets/boot-logo.png',   // Voss-Dyne logo on boot screen (~120x40)
   title:     'assets/title.png',       // full title screen, 560x300 (logo + PRESS START baked in; source art in ../echo-chip-raw/src)
   fragment:  'assets/fragment.png',    // memory shard, 24x24 on black (drawn additively so the black vanishes)
+  fx_anchor:  'assets/fx/anchor.png',      // magnetic anchor (glow)
+  fx_wave:    'assets/fx/wave.png',        // wave ring, scaled to the wave radius
+  fx_beacon:  'assets/fx/beacon.png',      // checkpoint lamp post
+  fx_part_servo: 'assets/fx/part-servo.png', fx_part_shard: 'assets/fx/part-shard.png',   // part pickups
+  fx_crate:   'assets/fx/crate.png',       // magnetic crate 24x24
+  fx_block:   'assets/fx/block.png',       // cracked block (stretched to the block's size)
   titlePress:'assets/title-press.png', // letter mask for blinking PRESS START (made from title.png)
   // logo:      'assets/logo.png',        // "ECHO CHIP" logo drawn over title (~300x80)
   // crater:    'assets/opening-crater.png', // opening: impact crater, 560x300

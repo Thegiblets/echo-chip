@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### 2026-12-20 — Object art: anchor, wave, beacon, parts, crate, block
+- 8 stills from James → `tools/slice_fx.py` → `assets/fx/*.png` (black backgrounds become soft glow alpha; magenta keyed). Anchor, wave ring (scaled to radius), checkpoint lamp (grey until lit), Servo Arm + Shard Sense pickups, crate, cracked block replace the code-drawn placeholders (kept as fallbacks). Hex crystal (`fragment2.png`) sliced but unused — the Designer shard stays the fragment.
+
 ### 2026-12-20 — Animated Scar background + shard art
 - James's 10 s Scar animation aligned to the existing level art by image correlation (scale 1.33, crop 421×1263 @ 72,14), re-encoded 560×1680 with a 1 s crossfade seamless loop → `assets/scar-bg.mp4` (0.9 MB). All 20 platform traces still line up; static art stays as fallback. Played off-screen and drawn into the level each frame.
 - Memory fragment now uses James's shard (`assets/fragment.png`, 24×24, additive blend + pulse). Sources in `../echo-chip-raw/src/`.

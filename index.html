@@ -357,18 +357,23 @@
   // ---- Phase 2 drawing: anchors, crates, pickups, fragments, magnet beam ----
   function drawMagnetWorld(){
     const pulse = 0.5 + 0.5*Math.sin(gameT/8);
-    (LV.anchors || []).forEach(a => {   // magnetic node: dark housing, cyan core, range ring when Servo Arm is online
-      cx.fillStyle = '#1e232b'; cx.fillRect(a.x-6, a.y-6, 12, 12); cx.fillStyle = '#3a4452'; cx.fillRect(a.x-5, a.y-5, 10, 10);
-      cx.fillStyle = `rgba(90,230,240,${0.6+0.4*pulse})`; cx.fillRect(a.x-2, a.y-2, 4, 4);
+    (LV.anchors || []).forEach(a => {   // magnetic node (art, or code fallback); range ring when the Servo Arm can reach it
+      if (IMG.fx_anchor){ const im = IMG.fx_anchor; cx.globalAlpha = 0.8 + 0.2*pulse; cx.drawImage(im, Math.round(a.x - im.width/2), Math.round(a.y - im.height/2)); cx.globalAlpha = 1; }
+      else { cx.fillStyle = '#1e232b'; cx.fillRect(a.x-6, a.y-6, 12, 12); cx.fillStyle = '#3a4452'; cx.fillRect(a.x-5, a.y-5, 10, 10);
+        cx.fillStyle = `rgba(90,230,240,${0.6+0.4*pulse})`; cx.fillRect(a.x-2, a.y-2, 4, 4); }
       if (box.abil.servo){ const d = Math.hypot(a.x-box.x-box.w/2, a.y-box.y-box.h/2);
         if (d < EC.MAG_RANGE){ cx.strokeStyle = 'rgba(90,230,240,0.25)'; cx.beginPath(); cx.arc(a.x, a.y, 9+pulse*2, 0, Math.PI*2); cx.stroke(); } }
     });
-    (LV.crates || []).forEach(c => {    // magnetic crate (code-drawn until art exists)
+    (LV.crates || []).forEach(c => {    // magnetic crate
+      if (IMG.fx_crate){ cx.drawImage(IMG.fx_crate, Math.round(c.x), Math.round(c.y), c.w, c.h); return; }
       cx.fillStyle = '#3a4452'; cx.fillRect(c.x|0, c.y|0, c.w, c.h); cx.fillStyle = '#1e232b'; cx.fillRect((c.x|0)+2, (c.y|0)+2, c.w-4, c.h-4);
       cx.fillStyle = '#8a96a6'; for (let i = 4; i < c.w-4; i += 5) cx.fillRect((c.x|0)+i, (c.y|0)+4, 2, c.h-8);
       cx.fillStyle = '#5ae6f0'; cx.fillRect((c.x|0)+c.w/2-2, (c.y|0)+c.h/2-2, 4, 4);
     });
-    (LV.parts || []).forEach(o => { if (o.got) return; const y = o.y + Math.sin(gameT/15)*2;   // part pickup: amber chip with glow
+    (LV.parts || []).forEach(o => { if (o.got) return; const y = o.y + Math.sin(gameT/15)*2;   // part pickup, bobbing with a warm glow
+      const pim = IMG['fx_part_' + o.kind];
+      if (pim){ cx.fillStyle = `rgba(224,160,64,${0.12+0.12*pulse})`; cx.beginPath(); cx.arc(o.x, y, 12, 0, Math.PI*2); cx.fill();
+        cx.drawImage(pim, Math.round(o.x - pim.width/2), Math.round(y - pim.height/2)); return; }
       cx.fillStyle = 'rgba(224,160,64,0.25)'; cx.fillRect(o.x-9, y-9, 18, 18);
       cx.fillStyle = '#e0a040'; cx.fillRect(o.x-5, y-5, 10, 10); cx.fillStyle = '#8a5a20'; cx.fillRect(o.x-3, y-3, 6, 6);
       cx.fillStyle = '#c9d6e3'; cx.fillRect(o.x-1, y-1, 2, 2); });
@@ -416,13 +421,17 @@
   function drawHazards(){
     const p = PR.husk, im = IMG.prop_husk;
     (LV.blocks || []).forEach(k => { if (k.broken) return;   // cracked concrete: breaks to a wave
+      if (IMG.fx_block){ cx.drawImage(IMG.fx_block, k.x, k.y, k.w, k.h); return; }
       cx.fillStyle = '#3a4452'; cx.fillRect(k.x, k.y, k.w, k.h); cx.fillStyle = '#1e232b'; cx.fillRect(k.x+2, k.y+2, k.w-4, k.h-4);
       cx.strokeStyle = '#8a96a6'; cx.beginPath(); cx.moveTo(k.x+4, k.y+3); cx.lineTo(k.x+k.w/2, k.y+k.h/2); cx.lineTo(k.x+k.w-5, k.y+k.h-6);
       cx.moveTo(k.x+k.w/2, k.y+k.h/2); cx.lineTo(k.x+3, k.y+k.h-4); cx.stroke(); });
     (LV.checkpoints || []).forEach((c, i) => {   // beacon: grey post, amber light when active; pulses toward fragments (D8)
       const on = i <= run.cp, pulse = 0.5 + 0.5*Math.sin(gameT/10);
-      cx.fillStyle = '#3a4452'; cx.fillRect(c.x-1, c.y-18, 3, 18); cx.fillStyle = on ? '#e0a040' : '#1e232b'; cx.fillRect(c.x-3, c.y-23, 7, 6);
-      if (on){ cx.fillStyle = `rgba(224,160,64,${0.2*pulse})`; cx.fillRect(c.x-8, c.y-28, 17, 16); }
+      if (IMG.fx_beacon){ const im = IMG.fx_beacon;   // lamp: dark and grey until lit, then pulsing amber
+        cx.save(); if (!on){ cx.filter = 'grayscale(1) brightness(0.55)'; } else cx.globalAlpha = 0.85 + 0.15*pulse;
+        cx.drawImage(im, Math.round(c.x - im.width/2), c.y - im.height); cx.restore(); cx.filter = 'none'; }
+      else { cx.fillStyle = '#3a4452'; cx.fillRect(c.x-1, c.y-18, 3, 18); cx.fillStyle = on ? '#e0a040' : '#1e232b'; cx.fillRect(c.x-3, c.y-23, 7, 6); }
+      if (on && !IMG.fx_beacon){ cx.fillStyle = `rgba(224,160,64,${0.2*pulse})`; cx.fillRect(c.x-8, c.y-28, 17, 16); }
       const tg = (LV.frags || []).filter(f => !f.got).sort((a, b) => Math.hypot(a.x-c.x, a.y-c.y) - Math.hypot(b.x-c.x, b.y-c.y))[0];
       if (tg && Math.hypot(box.x - c.x, box.y - c.y) < 110){
         const ang = Math.atan2(tg.y - (c.y-20), tg.x - c.x); cx.fillStyle = `rgba(90,230,240,${0.3+0.5*pulse})`;
@@ -438,7 +447,9 @@
       cx.drawImage(im, f*p.w, 0, p.w, p.h, 0, 0, p.w, p.h); cx.restore(); cx.filter = 'none'; cx.globalAlpha = 1;
       if (h.stun && (gameT>>3)&1){ cx.fillStyle = '#5ae6f0'; cx.fillRect(h.x+4, h.y-6, 2, 2); cx.fillRect(h.x+12, h.y-8, 2, 2); }
     });
-    run.waves.forEach(w => { cx.strokeStyle = `rgba(90,230,240,${1 - w.r / w.max})`; cx.lineWidth = 2; cx.beginPath(); cx.arc(w.x, w.y, w.r, 0, Math.PI*2); cx.stroke(); cx.lineWidth = 1; });
+    run.waves.forEach(w => { if (IMG.fx_wave){   // ring art scaled so its ring matches the wave radius (ring ≈ 0.45 of the image)
+        const d = w.r / 0.45; cx.globalAlpha = Math.max(0, 1 - w.r / w.max) * 0.9 + 0.1; cx.drawImage(IMG.fx_wave, w.x - d/2, w.y - d/2, d, d); cx.globalAlpha = 1; return; }
+      cx.strokeStyle = `rgba(90,230,240,${1 - w.r / w.max})`; cx.lineWidth = 2; cx.beginPath(); cx.arc(w.x, w.y, w.r, 0, Math.PI*2); cx.stroke(); cx.lineWidth = 1; });
   }
   function drawGhost(){   // D9: last failed run, translucent
     const C = window.EC_CHIP, r = run.ghost[run.ghostI];
