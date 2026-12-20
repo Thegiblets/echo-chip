@@ -285,6 +285,7 @@
     if (run.emptyFlash > 0) run.emptyFlash--;
     if (run.dead > 0) { if (run.b.act) run.b.act.t++; if (--run.dead === 0) { spawn(run); ev.push({ type: 'respawn' }); } return ev; }
     if (run.b.act && ++run.b.act.t >= run.b.act.len) run.b.act = null;
+    const wasAir = !run.b.onGround;
     if (run.waveCd > 0) run.waveCd--;
     if (input.pressed('wave')) { const w = fireWave(run); if (w === 'empty') ev.push({ type: 'empty' }); else if (w) ev.push({ type: 'wave', wave: w }); }
     const solids = solidsFor(run, staticSolids);
@@ -293,6 +294,7 @@
     stepHusks(L, run.b);
     stepWaves(run, ev);
     const b = run.b;
+    if (wasAir && b.onGround && !b.climb && !b.act) b.act = { name: 'land', t: 0, len: 18 };
     if (run.rec.length < GHOST_MAX) run.rec.push({ x: b.x, y: b.y, facing: b.facing, vx: b.vx, vy: b.vy, onGround: b.onGround, climb: !!b.climb, mag: !!b.mag });
     if (run.ghost.length) run.ghostI++;
     collect(b, L).forEach(e => { ev.push(e); if (e.type === 'frag') b.energy = EN_MAX; if (e.type === 'part') b.act = { name: 'power', t: 0, len: 48 }; });
@@ -466,7 +468,8 @@
     const pick = (name, f) => { const a = anims[name]; return { name, index: a.start + f, sheet: a.sheet }; };
     if (b.act && anims[b.act.name]) {   // one-shot: fight (wave), power (part pickup), down (death)
       const a = anims[b.act.name], f = Math.floor(b.act.t * a.fps / 60);
-      if (f < a.n) return pick(b.act.name, f);
+      if (b.act.name === 'land' && (b.vx || !b.onGround)) {}   // running off a landing skips it
+      else if (f < a.n) return pick(b.act.name, f);
       if (b.act.hold) return pick(b.act.name, a.n - 1);
     }
     if (b.climb) {
@@ -474,7 +477,9 @@
       return { name: 'climb', index: anims.jump.start + (b.vy ? Math.floor(t / 8) % 2 : 1) };   // fallback: jump frames
     }
     let name = 'idle', f;
+    if (b.mag && anims.guard) return pick('guard', 2 + Math.floor(t * anims.guard.fps / 60) % 3);   // parry glow loop
     if (b.mag) name = 'magnet';
+    else if (!b.onGround && anims.air && !input.down('wave')) return pick('air', b.vy < -150 ? 1 : b.vy < 0 ? 2 : b.vy < 200 ? 4 : 6);
     else if (input.down('wave')) name = 'wave';
     else if (!b.onGround) { name = 'jump'; f = b.vy < 0 ? 1 : 2; }
     else if (b.vx) name = 'run';

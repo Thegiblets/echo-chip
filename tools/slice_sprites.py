@@ -1,11 +1,11 @@
 # Dev tool (not loaded by the game): slice James's concept sheet into a game spritesheet.
-# python tools/slice_sprites.py sprite/1000108220.png
+# python tools/slice_sprites.py ../echo-chip-raw/src/chip-sheet-1.png
 # Writes assets/chip.png (frames in one row) and assets/chip.js (frame + animation table).
 import sys, json
 from PIL import Image
 import numpy as np
 
-SRC = sys.argv[1] if len(sys.argv) > 1 else 'sprite/1000108220.png'
+SRC = sys.argv[1] if len(sys.argv) > 1 else '../echo-chip-raw/src/chip-sheet-1.png'
 H_OUT = 32                       # in-game sprite height (px)
 SCALE = None                     # set from idle frame height
 # (anim, y0, y1, x0, x1, expected frames) — bands found from the sheet's row profile

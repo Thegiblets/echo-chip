@@ -534,6 +534,21 @@ t('death plays the down animation, holding the last frame', () => {
   EC.stepRun(r, EC.createInput(), []); eq(r.b.act.name, 'down');
   r.b.act.t = 1000; eq(EC.chipFrame(r.b, fakeIn([]), ALL, 0).index, CHIP.anims.down.start + CHIP.anims.down.n - 1);
 });
+require('../assets/chip3.js'); const CHIP3 = window.EC_CHIP3;
+const ALL3 = {}; [CHIP.anims, CHIP2.anims, CHIP3.anims].forEach(A => Object.entries(A).forEach(([n, a]) => { ALL3[n] = a; }));
+t('chip3 sheet has run, air, land, fight, guard, down', () => { ['run','air','land','fight','guard','down'].forEach(n => { if (!CHIP3.anims[n]) throw new Error(n); }); });
+t('chip3: rising and falling use different air frames', () => {
+  const b = EC.createBox(ARENA); b.onGround = false; b.vy = -300; const up = EC.chipFrame(b, fakeIn([]), ALL3, 0);
+  b.vy = 300; const dn = EC.chipFrame(b, fakeIn([]), ALL3, 0);
+  eq(up.name, 'air'); eq(dn.name, 'air'); if (up.index === dn.index) throw new Error('same frame'); });
+t('chip3: landing plays land, running skips it', () => {
+  const run = EC.createRun(ARENA), sol = []; run.b.y -= 40; run.b.onGround = false;
+  let landed = false; for (let i = 0; i < 60 && !landed; i++) { EC.stepRun(run, EC.createInput(), sol); if (run.b.act && run.b.act.name === 'land') landed = true; }
+  if (!landed) throw new Error('no land act'); eq(EC.chipFrame(run.b, fakeIn([]), ALL3, 0).name, 'land');
+  run.b.vx = 100; if (EC.chipFrame(run.b, fakeIn([]), ALL3, 0).name === 'land') throw new Error('land while running'); });
+t('chip3: magnet uses the guard glow frames', () => {
+  const b = EC.createBox(ARENA); b.mag = { mode: 'pull' }; const f = EC.chipFrame(b, fakeIn([]), ALL3, 0);
+  eq(f.name, 'guard'); if (f.index < CHIP3.anims.guard.start + 2) throw new Error('not glow'); });
 t('levels: every husk stands on a surface; every checkpoint on a platform or floor', () => {
   EC.LEVELS.concat([EC.TESTROOM]).forEach(L => {
     (L.husks || []).forEach(h => { const ok = h.y === L.floor || L.plats.some(p => p.y === h.y && h.x >= p.x && h.x <= p.x + p.w); if (!ok) throw new Error(L.name + ' husk ' + h.x + ',' + h.y); });

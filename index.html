@@ -25,6 +25,7 @@
 <script src="assets/assets.js"></script>
 <script src="assets/chip.js"></script>
 <script src="assets/chip2.js"></script>
+<script src="assets/chip3.js"></script>
 <script src="assets/props.js"></script>
 <script>
 (function(){
@@ -68,6 +69,7 @@
   const IMG = {};
   if (window.EC_CHIP) window.EC_ASSETS.chip = 'assets/chip.png';
   if (window.EC_CHIP2) window.EC_ASSETS.chip2 = 'assets/chip2.png';
+  if (window.EC_CHIP3) window.EC_ASSETS.chip3 = 'assets/chip3.png';
   Object.entries(window.EC_PROPS || {}).forEach(([k, p]) => { window.EC_ASSETS['prop_'+k] = p.src; });
   Object.entries(window.EC_ASSETS || {}).forEach(([k, src]) => {
     const im = new Image(); im.onload = () => { IMG[k] = im; }; im.src = src;
@@ -469,7 +471,7 @@
   }
   let gameT = 0;
   // Both Chip sheets as one animation table; each anim remembers its sheet (sheet 2 only once its image has loaded).
-  const SHEETS = { chip: window.EC_CHIP, chip2: window.EC_CHIP2 };
+  const SHEETS = { chip: window.EC_CHIP, chip2: window.EC_CHIP2, chip3: window.EC_CHIP3 };
   function anims(){
     const out = {};
     Object.entries(SHEETS).forEach(([k, S]) => { if (S && IMG[k]) Object.entries(S.anims).forEach(([n, a]) => { out[n] = Object.assign({ sheet: k }, a); }); });

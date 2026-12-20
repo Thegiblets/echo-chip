@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### 2026-12-20 — Chip sheet 3: walk, air, landing, pulse shot, guard, shutdown
+- James's 3rd sheets (`../echo-chip-raw/src/chip-sheet-3a.jpg`, `3b.jpg`) → `tools/slice_chip3.py` → `assets/chip3.png` (47 frames); later sheets override same-named anims.
+- New walk cycle; rise/fall air frames by vy; landing one-shot (skipped when running); wave = pulse shot; magnet = guard glow loop; death = shutdown collapse. Unused rows: jump launch, wall slide, ledge hang, crouch attack, dive kick, hurt. Tests: 107 passing.
+
 ### 2026-12-20 — Chip sheet 2: climb, fight, crouch, power-up
 - James's 2nd sheet (`../echo-chip-raw/src/chip-sheet-2.jpg`) → `tools/slice_chip2.py` → `assets/chip2.png` (30 frames, same scale as sheet 1).
 - Ladders use the climb cycle; hold ↓ on solid ground to crouch; the wave plays the fight punch; part pickups play the power-up burst; death plays sheet 1's down frames (replaces the blink). One-shots via `b.act`. Tests: 103 passing.

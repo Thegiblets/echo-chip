@@ -16,7 +16,7 @@ FX = {
     'part-shard': ('fx-part-shard.jpg', 'key',  18),
     'crate':      ('fx-crate.jpg',      'key',  24),
     'block':      ('fx-block.jpg',      'key',  40),
-    'fragment2':  ('fx-fragment2.jpg',  'glow', 24),
+    # 'fragment2':  ('fx-fragment2.jpg',  'glow', 24),
 }
 def bbox(mask, pad):
     ys, xs = np.where(mask); return max(0, xs.min() - pad), max(0, ys.min() - pad), xs.max() + 1 + pad, ys.max() + 1 + pad
