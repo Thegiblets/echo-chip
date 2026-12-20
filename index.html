@@ -189,7 +189,7 @@
     if (scene === 'title'){ playMusic('title'); showVid(null); hasSave = !!readSave(); }
     if (scene === 'opening' && hasSave){ dir.scene = 'game'; dir.t = 0; scene = 'game'; }   // continue skips the opening
     if (scene === 'opening'){ playMusic('drone'); lastLine = -1; }
-    if (scene === 'game'){ playMusic(null); showVid(null); document.body.classList.add('ingame'); if (pendingLevel !== null){ const d = readSave(); if (d) fragsSaved = d.frags; loadLevel(pendingLevel, d ? { abil: d.abil, deaths: d.deaths } : {}); pendingLevel = null; }
+    if (scene === 'game'){ playMusic(null); showVid(null); document.body.classList.add('ingame'); if (pendingLevel !== null){ const d = readSave(); if (d){ fragsSaved = d.frags; story = EC.createStory(d.story); } loadLevel(pendingLevel, d ? { abil: d.abil, deaths: d.deaths } : {}); pendingLevel = null; }
       else if (hasSave) continueGame(); else { clearSave(); loadLevel(0); } }
   }
   function anyStart(){ return input.pressed('jump') || input.pressed('pause') || input.pressed('wave') || input.pressed('push') || input.pressed('pull') || tapped; }
@@ -212,7 +212,7 @@
   function closeMenus(){ menus = []; menuHits = []; }
   function backMenu(){ menus.pop(); sfx.bad(); if (!menus.length && dir.scene === 'game') paused = false; }
   function toTitle(){ save(); closeMenus(); paused = false; ambStop(); levelVideo(null); document.body.classList.remove('ingame'); dir.scene = 'title'; dir.t = 0; enter('title'); }
-  function startNew(){ clearSave(); hasSave = false; closeMenus(); dir.scene = 'opening'; dir.t = 0; enter('opening'); }
+  function startNew(){ clearSave(); hasSave = false; story = EC.createStory(); closeMenus(); dir.scene = 'opening'; dir.t = 0; enter('opening'); }
   function startGame(){ closeMenus(); dir.scene = 'game'; dir.t = 0; enter('game'); }
   function menuAct(r){
     const m = menus[menus.length - 1];
@@ -236,8 +236,36 @@
       if (h) menuAct(EC.tapMenu(m, h.i, h.side, mctx())); menuTap = null; }
     else menuAct(EC.stepMenu(m, input, Object.assign(mctx(), { settings: ST })));
   }
-  cv.addEventListener('pointerdown', e => { if (!menus.length) return; const r = cv.getBoundingClientRect();
+  cv.addEventListener('pointerdown', e => { if (!menus.length){ if (panel || cardText) tapped = true; return; } const r = cv.getBoundingClientRect();
     menuTap = { x: (e.clientX - r.left) * EC.W / r.width, y: (e.clientY - r.top) * EC.H / r.height }; });
+
+  // ---- Phase 4.6: story in play (EC.storyEvents decides; this shows it) ----
+  let lastLv = null, dbgStory = -1, offer = null, still = 0, story = EC.createStory(), thoughts = [], thought = null, panel = null, cardText = null, startPending = false;
+  function storyFrom(evs){
+    EC.storyEvents(story, { level: lvIdx, run }, evs).forEach(b => {
+      if (b.form === 'offer'){ offer = b; still = 0; return; }
+      if (b.form === 'thought'){ if (b.id === 'husk') thoughts.unshift({ line: b.lines[0], t: 0, now: 1 }); else thoughts.push({ line: b.lines[0], mem: b.memory, t: 0 }); }
+      else if (b.form === 'card') cardText = { lines: b.lines, t: 0 };
+      else { panel = { form: b.form, title: b.title || 'MEMORY', lines: b.lines, t: 0 }; sfx.blip(); }
+    });
+    if (run) run.story = story.seen;
+  }
+  function panelLen(){ return panel.lines.join('').length; }
+  function stepPanel(o, len){   // typing: 2 chars/step; OK completes, then closes. Returns true when closed.
+    const was = Math.floor(o.t); o.t = Math.min(len, o.t + 2); if (Math.floor(o.t / 6) > Math.floor(was / 6) && o.t < len) sfx.type();
+    if (input.pressed('jump') || input.pressed('wave') || tapped){ if (o.t < len) o.t = len; else return true; }
+    return input.pressed('pause');
+  }
+  function stepThought(){
+    if (!thought && !bark && thoughts.length && run.dead === 0 && (thoughts[0].now || (box.onGround && !run.spotted))) thought = thoughts.shift();
+    if (offer){   // stand still by the offering beacon for 3/4 s to recall / listen
+      const c = LV.checkpoints[offer.cp], near = c && Math.abs(box.x + box.w/2 - c.x) < 40 && Math.abs(box.y + box.h - c.y) < 24;
+      const idle = box.onGround && !box.vx && !EC.ACTIONS.some(a => a !== 'pause' && input.down(a));
+      still = near && idle ? still + 1 : 0;
+      if (still >= 45){ panel = { form: offer.beat.form, title: offer.beat.title || 'MEMORY', lines: offer.beat.lines, t: 0 }; EC.storyTake(story, offer.beat); offer = EC.storyNextOffer(story, offer.cp); still = 0; sfx.blip(); save(); }
+    }
+    if (thought && ++thought.t > thought.line.length * 2 + 210) thought = null;
+  }
 
   function step(){
     if (dir.scene !== 'game'){
@@ -261,9 +289,13 @@
     if (menus.length){ stepMenus(); input.endStep(); return; }
     if (input.pressed('pause')){ paused = true; openMenu('pause'); sfx.ok(); input.endStep(); return; }
     if (input.pressed('restart')){ keepFrags(); loadLevel(lvIdx, { cp: run.cp }); }   // retry from the current checkpoint, keep progress
-    if (card > 0){ card--; input.endStep(); return; }
+    if (panel){ if (stepPanel(panel, panelLen())){ panel = null; sfx.ok(); } tapped = false; input.endStep(); return; }   // memory before the chapter card
+    if (cardText){ if (stepPanel(cardText, cardText.lines.join('').length)){ cardText = null; sfx.ok(); } tapped = false; input.endStep(); return; }
+    if (card > 0){ card--; if (card === 0) startPending = true; input.endStep(); return; }
+    if (startPending && (input.down('left') || input.down('right') || input.down('jump'))){ startPending = false; storyFrom([{ type: 'levelstart' }]); }
+    stepThought();
     if (!paused){
-      EC.stepRun(run, input, solids).forEach(onEvent);
+      { const evs = EC.stepRun(run, input, solids); storyFrom(evs.filter(e => e.type !== 'goal')); evs.forEach(e => { if (e.type === 'goal') storyFrom([e]); onEvent(e); }); }
       box = run.b; LV = run.L;
       if (run.dead === 0) camY = EC.stepCamera(camY, box, LV);
       if (box.mag && !wasMag) sfx.blip(); wasMag = !!box.mag;
@@ -456,18 +488,23 @@
     if (!wx || wx.kind !== LV.weather) wx = EC.makeWeather(LV.weather, LV.weather === 'rain' ? 110 : 70, i + 11); ambStart(LV.amb);
     solids = LV.props ? EC.buildSolids(EC.STREET, PR, LV.floor) : [];
     camY = Math.min(Math.max(box.y - 150, 0), LV.h - EC.H); card = i < 0 || opts.cp >= 0 ? 0 : 150; bark = null;
+    run.story = story.seen; if (lvIdx !== lastLv){ thoughts = []; thought = null; } lastLv = lvIdx; offer = null; startPending = card === 0;
     save();
   }
   function keepFrags(){ if (lvIdx >= 0) fragsSaved[lvIdx] = run.L.frags.map((f, i) => f.got ? i : -1).filter(i => i >= 0); }
   function continueGame(){
-    const d = readSave(); if (!d) return loadLevel(0);
+    const d = readSave(); if (!d) return loadLevel(0); story = EC.createStory(d.story);
     fragsSaved = d.frags; loadLevel(d.level, { abil: d.abil, deaths: d.deaths, cp: d.checkpoint });
   }
   loadLevel(0);   // something to draw before the game scene starts (replaced on entering the game)
   addEventListener('keydown', e => {
     if (e.code === 'KeyH') showBoxes = !showBoxes;
     const n = ['Digit1','Digit2','Digit3'].indexOf(e.code); if (n >= 0 && dir.scene === 'game') loadLevel(n);   // debug warp
-    if (e.code === 'Digit0' && dir.scene === 'game') loadLevel(-1);                                              // test room
+    if (e.code === 'Digit0' && dir.scene === 'game') loadLevel(-1);
+    if (e.code === 'KeyL' && dir.scene === 'game'){   // debug: preview story panels (memories, logs, cards) in turn
+      const all = Object.entries(EC.STORY.mono).map(([k, v]) => ({ form: 'memory', lines: v })).concat(Object.values(EC.STORY.logs).map(l => ({ form: 'log', title: l.title, lines: l.lines })));
+      dbgStory = (dbgStory + 1) % (all.length + EC.STORY.cards.length);
+      if (dbgStory < all.length) panel = Object.assign({ t: 0 }, all[dbgStory]); else cardText = { lines: EC.STORY.cards[dbgStory - all.length], t: 0 }; }                                              // test room
     if (e.code === 'F1'){ e.preventDefault(); run.abil.servo = !run.abil.servo; }                                // debug: toggle Servo Arm
     if (e.code === 'F2'){ e.preventDefault(); run.abil.shard = !run.abil.shard; }                                // debug: toggle Shard Sense
     if (e.code === 'F3'){ e.preventDefault(); run.abil.capacitor = !run.abil.capacitor; }                        // debug: toggle full wave
@@ -567,6 +604,10 @@
       if (IMG.fx_beacon){ const im = IMG.fx_beacon;   // lamp: dark and grey until lit, then pulsing amber
         cx.save(); if (!on) cx.globalAlpha = EC.flicker(gameT, i + 1); else cx.globalAlpha = 0.85 + 0.15*pulse;
         cx.drawImage(on ? im : grey('fx_beacon', 0.55), Math.round(c.x - im.width/2), c.y - im.height); cx.restore(); }
+      if (offer && offer.cp === i){ const log = offer.beat.form === 'log', k = Math.min(1, still / 45);
+        cx.globalAlpha = 0.6 + 0.4*Math.sin(gameT/8); txt(log ? '◉ VOICE LOG' : '◆ RECALL', c.x, c.y - 44, log ? P.amber : P.frag, 8, 'center'); cx.globalAlpha = 1;
+        txt('STAND STILL', c.x, c.y - 35, P.slate, 8, 'center');
+        if (k > 0){ cx.fillStyle = log ? P.amber : P.frag; cx.fillRect(c.x - 15, c.y - 32, Math.round(30 * k), 2); } }
       if (on){ const ly = c.y - (IMG.fx_beacon ? IMG.fx_beacon.height * 0.8 : 20), g = cx.createRadialGradient(c.x, ly, 2, c.x, ly, 46);   // warm light pool
         g.addColorStop(0, `rgba(224,160,64,${0.22 + 0.06*pulse})`); g.addColorStop(1, 'rgba(224,160,64,0)');
         cx.save(); cx.globalCompositeOperation = 'lighter'; cx.fillStyle = g; cx.fillRect(c.x - 46, ly - 46, 92, 92); cx.restore(); }
@@ -598,6 +639,40 @@
     cx.globalAlpha = 0.3; blitChip(EC.chipFrame(fake, { down: () => false }, anims(), gameT), r.x + 7, r.y + 30, r.facing); cx.globalAlpha = 1;
   }
 
+  function wrapLines(lines, maxW, font){
+    cx.font = font; const out = [];
+    lines.forEach(l => { if (!l.trim()){ out.push(''); return; } let cur = '';
+      l.split(' ').forEach(w => { const tryL = cur ? cur + ' ' + w : w; if (cx.measureText(tryL).width > maxW && cur){ out.push(cur); cur = w; } else cur = tryL; }); out.push(cur); });
+    return out;
+  }
+  function typed(lines, n){ const out = []; for (const l of lines){ if (n <= 0) break; out.push(l.slice(0, n)); n -= l.length; } return out; }
+  function drawThought(){   // one line, bottom, typed; cyan when it's a memory fragment
+    if (!thought || bark) return; const n = Math.floor(thought.t / 2), a = Math.min(1, (thought.line.length * 2 + 210 - thought.t) / 30);
+    cx.globalAlpha = a; cx.fillStyle = 'rgba(0,0,0,0.55)'; cx.fillRect(0, EC.H - 30, EC.W, 18);
+    cx.font = 'italic 8px monospace'; cx.fillStyle = thought.mem ? P.frag : P.pale; cx.textAlign = 'center';
+    cx.fillText('"' + thought.line.slice(0, n) + (n < thought.line.length ? '' : '"'), EC.W/2, EC.H - 18); cx.textAlign = 'left'; cx.globalAlpha = 1;
+  }
+  function drawPanel(){   // memory (framed, cyan) or Voss voice log (full screen static, amber)
+    const log = panel.form === 'log', font = (log ? '' : 'italic ') + '8px monospace', w = log ? 500 : 440;
+    const lines = wrapLines(panel.lines, w - 30, font), shown = typed(lines, Math.floor(panel.t * lines.join('').length / Math.max(1, panelLen()))), h = lines.length * 11 + 44;
+    if (log){ cx.fillStyle = 'rgba(6,10,18,0.94)'; cx.fillRect(0, 0, EC.W, EC.H);
+      for (let i = 0; i < 160; i++){ cx.fillStyle = `rgba(201,214,227,${Math.random()*0.12})`; cx.fillRect(Math.random()*EC.W|0, Math.random()*EC.H|0, 2, 1); } }
+    else { cx.fillStyle = 'rgba(6,10,18,0.6)'; cx.fillRect(0, 0, EC.W, EC.H); }
+    const x = (EC.W - w) / 2, y = Math.max(8, (EC.H - h) / 2);
+    if (!log){ cx.fillStyle = P.navy; cx.fillRect(x, y, w, h); cx.strokeStyle = P.slate; cx.strokeRect(x + .5, y + .5, w - 1, h - 1); cx.strokeStyle = '#1c5a60'; cx.strokeRect(x + 2.5, y + 2.5, w - 5, h - 5); }
+    txt(log ? panel.title : 'MEMORY', EC.W/2, y + 16, log ? P.amber : P.frag, 8, 'center');
+    if (log) txt('E. VOSS', EC.W/2, y + 27, P.slate, 8, 'center');
+    cx.font = font; cx.fillStyle = log ? P.pale : P.frag;
+    shown.forEach((l, i) => cx.fillText(l, x + 15, y + 40 + i * 11));
+    if (panel.t >= panelLen() && (dirT() >> 4) & 1) txt('▼', x + w - 16, y + h - 8, log ? P.amber : P.frag);
+  }
+  function dirT(){ return performance.now() / 16 | 0; }
+  function drawStoryCard(){   // chapter close: black, typed line by line
+    cx.fillStyle = '#05080e'; cx.fillRect(0, 0, EC.W, EC.H);
+    const L = cardText.lines, shown = typed(L, Math.floor(cardText.t)), lh = 13, y0 = (EC.H - L.length * lh) / 2 + 8;
+    shown.forEach((l, i) => txt(l, EC.W/2, y0 + i * lh, i === 0 ? P.amber : P.pale, i === 0 ? 16 : 8, 'center'));
+    if (cardText.t >= L.join('').length && (dirT() >> 4) & 1) txt('▼', EC.W - 20, EC.H - 12, P.amber);
+  }
   function drawCard(){
     cx.fillStyle = 'rgba(0,0,0,0.75)'; cx.fillRect(0, 110, EC.W, 80);
     if (ended){ txt('SKY LAB', EC.W/2, 145, P.amber, 16, 'center'); txt('TO BE CONTINUED', EC.W/2, 168, P.pale, 8, 'center'); return; }
@@ -674,10 +749,12 @@
     drawWeather(); drawLightning(); ambTick();
     cx.fillStyle = '#6f8fb0'; cx.font = '8px monospace';
     const held = EC.ACTIONS.filter(a => input.down(a)).join(' ');
-    cx.fillText(`steps/s ${sps} q${gov.level}  ${held}   ${LV.name}  height ${Math.max(0, Math.round((LV.floor - box.y - box.h)/10))} m   H 1-3/0 F1-F3`, 4, 10);
+    cx.fillText(`steps/s ${sps} q${gov.level}  ${held}   ${LV.name}  height ${Math.max(0, Math.round((LV.floor - box.y - box.h)/10))} m   H 1-3/0 F1-F3 L`, 4, 10);
     if (deathFlash > 0){ cx.fillStyle = `rgba(176,48,48,${deathFlash/60})`; cx.fillRect(0, 0, EC.W, EC.H); deathFlash--; }
-    drawHud();
-    if (card > 0) drawCard();
+    drawHud(); drawThought();
+    if (card > 0 && !cardText) drawCard();
+    if (cardText) drawStoryCard();
+    if (panel) drawPanel();
     if (ST.scan) scanlines();
     drawMenu();
   }

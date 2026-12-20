@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### 2026-12-20 — Phase 4.6: Story in play (D23)
+- Spec `docs/specs/phase-4.6-story.md`. All text verbatim from `lore/LORE_SNIPPETS.md` (a test checks every line).
+- **Thoughts** (one typed line at the bottom, play continues): 2 chapter-intro lines on first steps, each fragment's memory line (cyan), first husk sighting (immediately), every 2nd death a rotating death line.
+- **Memories** (framed cyan teletype) and **Voss voice logs** (full-screen static, amber): a lit beacon offers "◆ RECALL" or "◉ VOICE LOG"; stand still by it for ¾ s to play. Logs: Scar CP3 Log 03, Foundry Log 09/14, Towers Log 17/19; memories: checkpoint, first fragment, enemy encounter, wave burst, all fragments (at level end if not recalled).
+- **Chapter cards**: THE SCAR / THE FOUNDRY / THE TOWERS transition text typed on level complete.
+- Once per save (`story` in the save); `frag` events carry their index; new `spot` event. Debug: L previews panels.
+- Gemini critique 08: accepted husk line at once, offers instead of pop-ups, seen-on-play, all-fragments at level end, beacon chains next memory after a log; rejected death lines in the respawn fade.
+- Tests: 144 passing; headless Edge smoke: no errors.
+
 ### 2026-12-20 — Phase 4.5: Menu system (D22)
 - Spec `docs/specs/phase-4.5-menus.md`; Gemini critique 07 on the plan: accepted tap-to-focus then tap-to-select, restart confirm, menu stack, visible ◀ ▶ value targets, solid cursor after a move, fragments in level select; rejected autoplay/audio-lock worries (power-on gesture already unlocks).
 - Title: PRESS START opens CONTINUE (L/CP info) · NEW GAME (ERASE SAVE? NO/YES) · LEVEL SELECT (reached levels, ◆ counts, `????` locked, SKY LAB "SOON") · OPTIONS · CONTROLS · CREDITS (scroll). 30 s idle plays the opening as an attract demo.

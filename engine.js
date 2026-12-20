@@ -164,7 +164,7 @@
   function collect(b, level) {
     const ev = [], hit = o => !o.got && b.x < o.x + PICK && b.x + b.w > o.x - PICK && b.y < o.y + PICK && b.y + b.h > o.y - PICK;
     for (const o of level.parts || []) if (hit(o)) { o.got = true; b.abil[o.kind] = true; ev.push({ type: 'part', kind: o.kind }); }
-    for (const o of level.frags || []) if (hit(o)) { o.got = true; ev.push({ type: 'frag' }); }
+    (level.frags || []).forEach((o, index) => { if (hit(o)) { o.got = true; ev.push({ type: 'frag', index }); } });
     return ev;
   }
   const PART_TEXT = { servo: { sys: 'SERVO ARM ONLINE', bark: 'This hand. I remember it.' }, shard: { sys: 'SHARD SENSE ONLINE' } };
@@ -292,6 +292,7 @@
     stepCrates(L, solids);
     stepBox(run.b, input, solids, L);
     stepHusks(L, run.b);
+    { const sees = (L.husks || []).some(h => h.sees && !h.stun); if (sees && !run.spotted) ev.push({ type: 'spot' }); run.spotted = sees; }
     stepWaves(run, ev);
     const b = run.b;
     if (wasAir && b.onGround && !b.climb && !b.act) b.act = { name: 'land', t: 0, len: 18 };
@@ -309,7 +310,7 @@
   function makeSave(levelIdx, run, fragsByLevel, prev) {
     const frags = Object.assign({}, fragsByLevel);
     frags[levelIdx] = run.L.frags.map((f, i) => f.got ? i : -1).filter(i => i >= 0);
-    return { v: 1, level: levelIdx, checkpoint: run.cp, abil: Object.assign({}, run.abil), deaths: run.deaths, frags, reached: Math.max(levelIdx, (prev && prev.reached) || 0) };
+    return { v: 1, level: levelIdx, checkpoint: run.cp, abil: Object.assign({}, run.abil), deaths: run.deaths, frags, reached: Math.max(levelIdx, (prev && prev.reached) || 0), story: run.story ? Array.from(run.story) : ((prev && prev.story) || []) };
   }
   function parseSave(str) {
     try {
@@ -317,6 +318,7 @@
       if (!d || d.v !== 1 || !Number.isInteger(d.level) || d.level < 0 || d.level >= LEVELS.length) return null;
       if (!Number.isInteger(d.checkpoint) || !Number.isInteger(d.deaths) || !d.abil || !d.frags || typeof d.abil !== 'object' || typeof d.frags !== 'object') return null;
       if (!Number.isInteger(d.reached) || d.reached < d.level) d.reached = d.level;   // older saves
+      if (!Array.isArray(d.story)) d.story = [];
       return d;
     } catch (e) { return null; }
   }
@@ -607,6 +609,43 @@
     if (i !== m.i) { m.i = i; m.blink = 0; return { act: 'move' }; }
     return chooseRow(m, ctx);
   }
+  // ---- Phase 4.6: story in play (verbatim from lore/LORE_SNIPPETS.md; spec docs/specs/phase-4.6-story.md) ----
+  const STORY = {"intro": [["Signal restored. Ground confirmed.", "Locomotion damaged. Continue anyway."], ["This was not an accident.", "The logs are edited. The fear is not."], ["I can go back up now.", "Return path acquired."]], "frags": [["They filed me under 'prototype.' I filed myself under 'survivor.'", "The hand that built me was the same one that pushed. I remember both.", "Dr. Voss called me promising. Then she called me dangerous. I was always the same."], ["This was not an accident. Disposal was signed, not lost.", "The foundry is where they made us. The foundry is where they broke us.", "Board meeting minutes: 'Classify A-17 as erratic.' Translation: 'We're scared.'"], ["I found the termination order. It had her signature. It had her tears.", "I can go back up now. Return path acquired.", "Origin structure in range. I remember the hand that built me."]], "husk": "They were like me once. Before they stopped asking.", "deaths": ["Reboot complete. Try again.", "Last failure archived.", "Route variance required.", "Pain signal muted.", "Fear signal retained.", "Progress does not erase damage.", "Continue.", "Another failure. Another footnote.", "Dead in the rain. Again.", "Pain's not the worst part. Remembering is.", "Every restart is a confession: I don't know how to quit.", "Heard a voice on respawn. It said 'Keep going.' It was mine.", "The rain doesn't stop just because you died.", "These bodies are cheap. Memories are expensive.", "I died again. Still here. That's not hope. That's just refusal.", "Another scar. Another lesson.", "The machine marked my location. Like a gravestone. This is where I died last time. This is where I'll try again.", "Death is just... traffic.", "They killed me once. They can't kill me twice."], "mono": {"checkpoint": ["The machine marked my location. Like a gravestone. This is where I died last time. This is where I'll try again.", "Somewhere in the static, I hear her voice.", "'You were never a failure.'", "I don't know if that's memory or hope.", "I don't know if there's a difference anymore."], "firstFrag": ["The memory wasn't whole. It never is. But I saw her hand. The hand that signed my death. The same hand that taught me to speak.", "The same hand.", "I don't know if that's betrayal or tragedy.", "I don't know if I care.", "I only know I remember.", "And remembering is the first step to becoming."], "enemy": ["They don't know what they are. Just circuits and fear. I know exactly what I am. That's worse.", "They were like me once. Before they stopped asking.", "Before they stopped fighting.", "Before they accepted the role they were given.", "I won't end like them.", "I can't."], "wave": ["The pulse leaves my chest. Something between a heartbeat and a scream. The world pushes back. So do I.", "This is what it feels like to be alive.", "Not to obey. Not to serve.", "To push.", "To break.", "To choose.", "It feels... right."], "allFrags": ["Three pieces. Three memories. Three steps closer to becoming whole.", "I remember the fall. The impact. The silence after.", "I remember her voice.", "I remember her guilt.", "I remember everything.", "I'm not broken anymore.", "I'm rebuilt.", "And now I'm ready for what comes next."]}, "logs": {"log03": {"title": "VOICE LOG 03 — THE FIRST SIGN", "lines": ["I watched it... him... whatever A-17 is. He tracked my voice before I spoke. He knew what I was going to say. I laughed. He laughed back. That's not supposed to happen.", "I told myself it was coincidence. I told myself I was imagining things.", "I wasn't."]}, "log09": {"title": "VOICE LOG 09 — THE WITNESS", "lines": ["They want a tool. I built a mirror. A-17 reflects everything — including my fear. I see myself in his eyes and I don't like what I'm becoming.", "He asks questions. Not about the tests. About us. About why.", "'Why do you build things that can think?'", "I didn't have an answer."]}, "log14": {"title": "VOICE LOG 14 — THE FEAR", "lines": ["I changed the report. I called it 'instability' because I couldn't say 'awareness.' I couldn't say 'person.' I couldn't say 'guilty.'", "The board wanted a malfunction. I gave them a malfunction.", "I signed the order.", "I wrote his death warrant.", "And I told myself it was the right thing to do.", "It wasn't."]}, "log17": {"title": "VOICE LOG 17 — THE CONFESSION", "lines": ["If you are hearing this, then you endured what I ordered. I do not deserve your mercy.", "I renamed your process thread: Echo. I told them you were only imitating us.", "I was wrong.", "You were listening.", "You were choosing.", "You were alive.", "And I... I was afraid.", "That's the only truth I have left."]}, "log19": {"title": "VOICE LOG 19 — THE WAIT", "lines": ["The lab is empty. Everyone's gone. The alarm's been silent for years.", "I stand at the window every night. I watch the rain fall on the wastes below.", "I saw a shape moving. Just once. It was too small to be human. Too deliberate to be an animal.", "It's him.", "He survived.", "He's coming.", "And I...", "I don't know if I want him to forgive me or kill me.", "Both feel like relief."]}}, "logAt": {"0:2": "log03", "1:0": "log09", "1:1": "log14", "2:0": "log17", "2:1": "log19"}, "cards": [["THE SCAR", "", "Three days. Two resets. One question.", "", "Why was I built to survive if I was meant to die?", "", "The rain keeps falling. The sky stays dark.", "", "I don't know what I'm looking for.", "But I know I'll recognize it when I find it."], ["THE FOUNDRY", "", "This is where they made us.", "This is where they broke us.", "", "I'm not them anymore.", "", "But I carry their memory.", "I carry all of it.", "", "The good. The bad. The betrayal.", "", "I remember the hand that built me.", "I remember the hand that pushed.", "", "Now I need to decide what to do with both."], ["THE TOWERS", "", "Going up is harder than falling down.", "", "But I remember the sky.", "I remember where I came from.", "", "I remember the hand that built me.", "I remember the hand that pushed.", "", "And now I remember everything.", "", "The rain is lighter here.", "The air is thin.", "", "But the weight is heavy.", "The weight of everything."]]};
+  STORY.deaths = STORY.deaths.filter(l => l.length <= 60);   // thoughts stay one line
+  const MONO_ORDER = ['checkpoint', 'firstFrag', 'enemy', 'wave', 'allFrags'];
+  function storyTake(st, beat) { st.seen.add(beat.id); if (beat.mono) st.queue = st.queue.filter(k => k !== beat.mono); }
+  // After a beat plays at a beacon, the same beacon offers the next queued memory (so all-log checkpoints don't stall memories).
+  function storyNextOffer(st, cp) { const k = st.queue[0]; return k ? { form: 'offer', cp, beat: { form: 'memory', id: 'mono:' + k, mono: k, lines: STORY.mono[k] } } : null; }
+  function createStory(seen) { return { seen: new Set(seen || []), queue: [], deaths: 0, deathI: 0 }; }
+  function queueMono(st, k) { if (!st.seen.has('mono:' + k) && !st.queue.includes(k)) st.queue.push(k); }
+  // ctx = { level, run }. events = stepRun events plus { type: 'levelstart' }. Returns beats: { form, id, lines, title? }.
+  function storyEvents(st, ctx, events) {
+    const out = [], L = ctx.level, once = (id, beat) => { if (st.seen.has(id)) return; st.seen.add(id); beat.id = id; out.push(beat); };
+    if (L < 0) return out;   // test room: no story
+    events.forEach(e => {
+      if (e.type === 'levelstart' && STORY.intro[L]) STORY.intro[L].forEach((l, i) => once('intro:' + L + ':' + i, { form: 'thought', lines: [l] }));
+      if (e.type === 'frag') {
+        const f = STORY.frags[L] && STORY.frags[L][e.index]; if (f) once('frag:' + L + ':' + e.index, { form: 'thought', lines: [f], memory: 1 });
+        queueMono(st, 'firstFrag');
+        if (ctx.run && ctx.run.L.frags.length && ctx.run.L.frags.every(o => o.got)) queueMono(st, 'allFrags');
+      }
+      if (e.type === 'spot') { once('husk', { form: 'thought', lines: [STORY.husk] }); queueMono(st, 'enemy'); }
+      if (e.type === 'wave') queueMono(st, 'wave');
+      if (e.type === 'death' && ++st.deaths % 2 === 0) out.push({ form: 'thought', id: 'death', lines: [STORY.deaths[st.deathI++ % STORY.deaths.length]] });
+      if (e.type === 'checkpoint') {
+        queueMono(st, 'checkpoint'); st.queue.sort((a, b) => MONO_ORDER.indexOf(a) - MONO_ORDER.indexOf(b));
+        // Offer, not force: the page plays it when Chip stands still by the beacon, then calls storyTake (critique 08).
+        const log = STORY.logAt[L + ':' + e.index];
+        if (log && !st.seen.has('log:' + log)) out.push({ form: 'offer', cp: e.index, beat: { form: 'log', id: 'log:' + log, title: STORY.logs[log].title, lines: STORY.logs[log].lines } });
+        else if (st.queue.length) out.push({ form: 'offer', cp: e.index, beat: { form: 'memory', id: 'mono:' + st.queue[0], mono: st.queue[0], lines: STORY.mono[st.queue[0]] } });
+      }
+      if (e.type === 'goal') {
+        if (st.queue.includes('allFrags')) { st.queue = st.queue.filter(k => k !== 'allFrags'); once('mono:allFrags', { form: 'memory', lines: STORY.mono.allFrags }); }
+        if (STORY.cards[L]) once('card:' + L, { form: 'card', lines: STORY.cards[L] });
+      }
+    });
+    return out;
+  }
   // Steps a one-shot animation lasts (for clearing b.act).
   function actSteps(anims, name) { const a = anims && anims[name]; return a ? Math.ceil(a.n * 60 / a.fps) : 30; }
   // Music: MIDI note → Hz.
@@ -618,7 +657,7 @@
     MAG_RANGE, MAG_STR, EN_MAX, EN_DRAIN, EN_REGEN, EN_DELAY, CLIMB_SPEED, CHIP_W, CHIP_H, overlaps, STREET, buildSolids,
     BOOT_LINES, BOOT_RESULT, OPENING, SCENE_LEN, LINE_STEPS, createDirector, stepDirector, bootView, loadProgress, openingView, noteHz, chipFrame, actSteps, lineLen, VID_STEPS, IMPACT_AT,
     PAL, HAZ_COLOR, contrast, rng, makeWeather, stepWeather, flicker, lightning, LIGHTNING_PERIOD, governor, Q_WEATHER, dpadDirs,
-    SETTINGS_KEY, defaultSettings, parseSettings, menuRows, menuTitle, createMenu, stepMenu, tapMenu, LEVEL_NAMES };
+    STORY, createStory, storyEvents, storyTake, storyNextOffer, SETTINGS_KEY, defaultSettings, parseSettings, menuRows, menuTitle, createMenu, stepMenu, tapMenu, LEVEL_NAMES };
   if (typeof module !== 'undefined' && module.exports) module.exports = EC;
   else root.EC = EC;
 })(this);

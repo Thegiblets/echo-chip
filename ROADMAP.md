@@ -35,6 +35,10 @@ Locked palette, rain particles, flicker lights, wet reflections, procedural audi
 Title, pause, options, level select, controls, credits, attract mode.
 **Done when:** every menu reachable and leavable by keyboard alone and touch alone; settings survive reload; New Game never wipes a save without YES.
 
+## Phase 4.6 — Story in play (D23)
+Lore at organic moments: thoughts, beacon memories, Voss logs, chapter cards.
+**Done when:** a fresh run through all 3 levels shows each beat exactly once, never mid-jump or mid-fight; reloading doesn't repeat any.
+
 ## Phase 5 — Level 1: The Scar
 Climb out of the crater up the ruined building. Intro ejection, level around Core → Shard Sense → Servo Arm, 3 fragments, gate, transition card, text layer (D7).
 **Done when:** a fresh tester finishes in under 10 min without help; all Ch1 lines appear.
