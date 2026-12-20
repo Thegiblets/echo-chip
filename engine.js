@@ -123,7 +123,7 @@
       for (const an of level.anchors || []) { const d = Math.hypot(an.x - cx, an.y - cy); if (d < ad) { ad = d; a = an; } }
       for (const cr of level.crates || []) { const d = Math.hypot(cr.x + cr.w / 2 - cx, cr.y + cr.h / 2 - cy); if (d < cd) { cd = d; c = cr; } }
       let hk = null, hd = MAG_RANGE;   // push only: shove the nearest unstunned husk along its platform
-      if (push) for (const h of level.husks || []) { const d = Math.hypot(h.x + h.w / 2 - cx, h.y + h.h / 2 - cy); if (d < hd) { hd = d; hk = h; } }
+      if (push) for (const h of (level.husks || []).concat((level.bosses || []).filter(k => k.state !== 'sleep' && k.state !== 'down'))) { const d = Math.hypot(h.x + h.w / 2 - cx, h.y + h.h / 2 - cy); if (d < hd) { hd = d; hk = h; } }
       const sign = push ? -MAG_PUSH : 1;
       if (a && ad <= cd && ad <= hd) {
         const dx = a.x - cx, dy = a.y - cy, d = Math.max(12, ad), f = MAG_STR * (0.55 + 0.45 * d / MAG_RANGE) * sign;
@@ -135,7 +135,7 @@
         b.mag = { kind: 'anchor', x: a.x, y: a.y, push };
       } else if (hk && hd <= cd) {
         const dx = hk.x + hk.w / 2 - cx, d = Math.max(12, hd);
-        hk.push += Math.sign(dx || 1) * MAG_STR * MAG_PUSH * 0.35 * (1 - d / MAG_RANGE) * STEP;
+        if (hk.T) hk.jam = 1; else hk.push += Math.sign(dx || 1) * MAG_STR * MAG_PUSH * 0.35 * (1 - d / MAG_RANGE) * STEP;
         b.mag = { kind: 'husk', x: hk.x + hk.w / 2, y: hk.y + hk.h / 2, push: true };
       } else if (c) {
         const dx = cx - (c.x + c.w / 2), dy = cy - (c.y + c.h / 2), d = Math.max(12, cd), f = MAG_STR * 0.5 * (0.55 + 0.45 * d / MAG_RANGE) * sign;
@@ -182,6 +182,7 @@
     c.frags = (L.frags || []).map(o => Object.assign({}, o, { got: false }));
     c.crates = (L.crates || []).map(o => ({ x: o.x, y: o.y, w: 24, h: 24, vx: 0, vy: 0, sx: o.x, sy: o.y }));
     c.husks = (L.husks || []).map(o => makeHusk(L, o));
+    c.bosses = (L.bosses || []).map(o => makeBoss(L, o));
     c.blocks = (L.blocks || []).map(o => Object.assign({}, o, { broken: false }));
     c.checkpoints = (L.checkpoints || []).map(o => Object.assign({}, o));
     return c;
@@ -213,6 +214,52 @@
     }
   }
   function huskKills(b, level) { return (level.husks || []).some(h => h.stun <= 0 && overlaps(b, h)); }
+  // ======== Phase 5.5: shared boss system (spec phase-5.5-bosses). New boss = new BOSS_TYPES entry. ========
+  const BOSS_TYPES = {
+    prime: { name: 'HUSK PRIME', w: 30, h: 24, hp: 3, walk: 30, charge: 180, roar: 60, walkT: 90, tell: 40, open: 60, hurt: 30 },
+  };
+  const BOSS_HARM = { roar: 1, walk: 1, tell: 1, charge: 1 }, BOSS_GRACE = 15;   // states where touching it kills; walk is harmless for its first 15 steps
+  // {type, x, y}: x = centre, y = surface. Arena = the platform it stands on.
+  function makeBoss(L, o) {
+    const T = BOSS_TYPES[o.type], p = (L.plats || []).find(p => Math.abs(p.y - o.y) < 1 && o.x >= p.x && o.x <= p.x + p.w);
+    const x = o.x - T.w / 2, y = o.y - T.h;
+    return { type: o.type, T, x, y, w: T.w, h: T.h, hx: x, hy: y, x0: p ? p.x : 0, x1: (p ? p.x + p.w : L.w) - T.w, surf: o.y,
+      hp: T.hp, state: 'sleep', t: 0, dir: -1 };
+  }
+  function resetBosses(level) { for (const k of level.bosses || []) if (k.state !== 'down') Object.assign(k, { x: k.hx, y: k.hy, hp: k.T.hp, state: 'sleep', t: 0, dir: -1 }); }
+  function bossSet(k, state) { k.state = state; k.t = 0; if (state === 'open') k.fresh = 1; }   // fresh: waves already touching it may hit again
+  function stepBosses(level, b, ev) {
+    for (const k of level.bosses || []) {
+      const T = k.T, cx = b.x + b.w / 2, kx = k.x + k.w / 2; k.t++;
+      if (k.state === 'sleep') {
+        if (b.onGround && Math.abs(b.y + b.h - k.surf) < 1 && b.x + b.w > k.x0 && b.x < k.x1 + k.w) { bossSet(k, 'roar'); ev.push({ type: 'boss_wake', boss: k.type }); }
+      } else if (k.state === 'roar') { if (k.t >= T.roar) bossSet(k, 'walk'); }
+      else if (k.state === 'walk') {
+        k.dir = Math.sign(cx - kx) || k.dir; k.x += k.dir * T.walk * STEP;
+        if (k.t >= T.walkT) bossSet(k, 'tell');
+      } else if (k.state === 'tell') { if (k.t === 1) k.dir = Math.sign(cx - kx) || k.dir; if (k.t >= T.tell) bossSet(k, 'charge'); }
+      else if (k.state === 'charge') {
+        k.x += k.dir * T.charge * STEP;   // critique 10: edge check follows travel direction; PUSH jams the charge
+        if (k.jam || (k.dir < 0 && k.x <= k.x0) || (k.dir > 0 && k.x >= k.x1)) bossSet(k, 'open');
+      } else if (k.state === 'open') { if (k.t >= T.open) bossSet(k, 'walk'); }
+      else if (k.state === 'hurt') { if (k.t >= T.hurt) bossSet(k, k.hp > 0 ? 'walk' : 'down'); }
+      k.x = Math.max(k.x0, Math.min(k.x1, k.x)); k.jam = 0;
+    }
+  }
+  // A wave touching a boss: damage only while open.
+  function waveBoss(run, w, ev) {
+    for (const k of run.L.bosses || []) {
+      if (k.fresh) { run.waves.forEach(v => { const n = v.hit.indexOf(k); if (n >= 0) v.hit.splice(n, 1); }); k.fresh = 0; }
+      if (w.hit.includes(k) || k.state === 'sleep' || k.state === 'down') continue;
+      const nx = Math.max(k.x, Math.min(w.x, k.x + k.w)), ny = Math.max(k.y, Math.min(w.y, k.y + k.h));
+      if (Math.hypot(nx - w.x, ny - w.y) >= w.r) continue;
+      w.hit.push(k);
+      if (k.state === 'open') { k.hp--; bossSet(k, 'hurt'); refund(run, w); ev.push({ type: 'boss_hit', boss: k.type, hp: k.hp }); if (k.hp <= 0) ev.push({ type: 'boss_down', boss: k.type }); }
+      else if (k.state !== 'hurt') ev.push({ type: 'boss_block', boss: k.type });
+    }
+  }
+  function bossKills(b, level) { return (level.bosses || []).some(k => BOSS_HARM[k.state] && !(k.state === 'walk' && k.t <= BOSS_GRACE) && overlaps(b, k)); }
+  function bossesDown(level) { return (level.bosses || []).every(k => k.state === 'down' || k.hp <= 0); }
   // ---- Run: one attempt at a level, with death/respawn. opts: { abil, deaths, cp, fragsGot } ----
   function createRun(L, opts) {
     opts = opts || {};
@@ -232,7 +279,7 @@
     const sp = spawnPoint(run), b = createBox(run.L);
     b.x = sp.x; b.y = sp.y - CHIP_H; b.abil = run.abil;
     run.b = b; run.waves = []; run.waveCd = 0; run.ghostI = 0;
-    resetHusks(run.L); resetCrates(run.L);
+    resetHusks(run.L); resetCrates(run.L); resetBosses(run.L);
   }
   function solidsFor(run, staticSolids) {
     return (staticSolids || []).concat(run.L.crates, run.L.blocks.filter(k => !k.broken));
@@ -264,6 +311,7 @@
         if (Math.hypot(nx - w.x, ny - w.y) < w.r) { k.broken = true; refund(run, w); ev.push({ type: 'break', block: k }); }
       }
     }
+    for (const w of run.waves) waveBoss(run, w, ev);
     run.waves = run.waves.filter(w => w.r < w.max);
   }
   function touchCheckpoint(run) {
@@ -292,6 +340,7 @@
     stepCrates(L, solids);
     stepBox(run.b, input, solids, L);
     stepHusks(L, run.b);
+    stepBosses(L, run.b, ev);
     { const sees = (L.husks || []).some(h => h.sees && !h.stun); if (sees && !run.spotted) ev.push({ type: 'spot' }); run.spotted = sees; }
     stepWaves(run, ev);
     const b = run.b;
@@ -301,6 +350,7 @@
     collect(b, L).forEach(e => { ev.push(e); if (e.type === 'frag') b.energy = EN_MAX; if (e.type === 'part') b.act = { name: 'power', t: 0, len: 48 }; });
     const cp = touchCheckpoint(run); if (cp >= 0) ev.push({ type: 'checkpoint', index: cp });
     if (huskKills(b, L)) ev.push(die(run, 'husk'));
+    else if (bossKills(b, L)) ev.push(die(run, 'boss'));
     else if (L.hazard && b.onGround && b.y + b.h >= L.floor - 0.5) ev.push(die(run, 'hazard'));
     else if (atGoal(b, L)) ev.push({ type: 'goal' });
     return ev;
@@ -346,10 +396,11 @@
   checkpoints: [{ x: 260, y: 1185 }, { x: 250, y: 665 }, { x: 400, y: 490 }, { x: 160, y: 238 }],   // critique 09: CP on the gate ledge
   frags: [{ x: 440, y: 1000 }, { x: 110, y: 566 }, { x: 160, y: 225 }],
   anchors: [{ x: 430, y: 330 }],   // servo gate: in range from a standstill on the y 490 ledge; pull, drift left onto the y 322 roof
+  bosses: [{ type: 'prime', x: 270, y: 238 }],   // Phase 5.5: mini boss on the top roof; goal locked until down
   sign: { x: 200, y: 1150, a: 'WELCOME TO AETHELBURG', b: 'THE SKY LIES' },   // N9: rusted town sign near CP1
   hints: [   // Phase 5: faint wall text (keyboard / touch)
-    { x: 70, y: 1500, key: '\u2190 \u2192 MOVE    SPACE JUMP', touch: 'D-PAD MOVE    JUMP' },
-    { x: 165, y: 1530, key: 'SPACE AGAIN IN THE AIR', touch: 'JUMP AGAIN IN THE AIR' },   // critique 09: taught before the first high ledge
+    { x: 105, y: 1500, key: '\u2190 \u2192 MOVE    SPACE JUMP', touch: 'DRAG LEFT: MOVE    TAP RIGHT: JUMP' },
+    { x: 165, y: 1530, key: 'SPACE AGAIN IN THE AIR', touch: 'TAP AGAIN IN THE AIR' },   // critique 09: taught before the first high ledge
     { x: 300, y: 1510, key: 'Z  WAVE STUNS HUSKS', touch: 'WAVE STUNS HUSKS' },
     { x: 450, y: 445, key: 'HOLD C  PULL TO THE NODE', touch: 'HOLD PULL  TO THE NODE', need: 'servo' },
   ],
@@ -392,7 +443,7 @@
   const LEVELS = [TOWER, FOUNDRY, TOWERS];
   // Standing on the goal platform?
   function atGoal(b, level) {
-    return b.onGround && level.plats.some(p => p.goal && b.x + b.w > p.x && b.x < p.x + p.w && Math.abs(b.y + b.h - p.y) < 0.5);
+    return b.onGround && bossesDown(level) && level.plats.some(p => p.goal && b.x + b.w > p.x && b.x < p.x + p.w && Math.abs(b.y + b.h - p.y) < 0.5);
   }
 
 
@@ -549,6 +600,17 @@
   Object.assign(TOWERS, { weather: 'wind', amb: 'wind', bgAvg: '#253142' });
   Object.assign(TESTROOM, { weather: 'rain', amb: 'rain', bgAvg: '#0d1626' });
   // Touch D-pad: offset from the pad centre (px) and pad radius -> held directions. Dead zone in the middle; diagonals hold two.
+  // Touch v2: drag on the left half = move (floating stick), tap the right half = jump. dx, dy from the drag origin, CSS px.
+  const SWIPE_DEAD = 14, SWIPE_LEASH = 50, TAP_MS = 250, TAP_PX = 12;
+  function swipeDirs(dx, dy) {
+    const out = [];
+    if (Math.abs(dx) > SWIPE_DEAD && Math.abs(dx) >= Math.abs(dy) * 0.6) out.push(dx > 0 ? 'right' : 'left');
+    if (Math.abs(dy) > SWIPE_DEAD * 1.5 && Math.abs(dy) > Math.abs(dx)) out.push(dy > 0 ? 'down' : 'up');
+    return out;
+  }
+  // Keep the origin within SWIPE_LEASH of the finger so reversing direction is quick.
+  function swipeLeash(ox, x) { return Math.abs(x - ox) > SWIPE_LEASH ? x - Math.sign(x - ox) * SWIPE_LEASH : ox; }
+  function isTap(ms, dist) { return ms < TAP_MS && dist < TAP_PX; }
   function dpadDirs(dx, dy, r) {
     const out = [], d = Math.hypot(dx, dy); if (d < r * 0.22) return out;
     const ang = Math.atan2(dy, dx) * 180 / Math.PI;   // 0 = right, 90 = down
@@ -559,11 +621,11 @@
 
   // ---- Phase 4.5: menus (pure). ctx = { hasSave, save, settings, frags: [[got, total] per level] } ----
   const SETTINGS_KEY = 'echochip.settings.v1';
-  function defaultSettings() { return { music: 7, sfx: 8, amb: 6, scan: 1, q: 0, vid: 0 }; }
+  function defaultSettings() { return { music: 7, sfx: 8, amb: 6, scan: 1, q: 0, vid: 0, abl: 0 }; }
   function parseSettings(str) {
     const d = defaultSettings(); let o = null; try { o = JSON.parse(str); } catch (e) {}
     if (!o || typeof o !== 'object') return d;
-    const lim = { music: 10, sfx: 10, amb: 10, scan: 1, q: 1, vid: 2 };
+    const lim = { music: 10, sfx: 10, amb: 10, scan: 1, q: 1, vid: 2, abl: 1 };
     Object.keys(lim).forEach(k => { if (Number.isInteger(o[k])) d[k] = Math.max(0, Math.min(lim[k], o[k])); });
     return d;
   }
@@ -588,7 +650,7 @@
         .concat([{ id: 'back', label: 'BACK' }]);
     }
     if (id === 'options') return [val('music', 'MUSIC', 10), val('sfx', 'SFX', 10), val('amb', 'AMBIENCE', 10),
-      val('scan', 'SCANLINES', 1, ['OFF', 'ON']), val('q', 'QUALITY', 1, ['AUTO', 'LOW']), val('vid', 'ANIMATED BG', 2, ['AUTO', 'ON', 'OFF']), { id: 'back', label: 'BACK' }];
+      val('scan', 'SCANLINES', 1, ['OFF', 'ON']), val('q', 'QUALITY', 1, ['AUTO', 'LOW']), val('vid', 'ANIMATED BG', 2, ['AUTO', 'ON', 'OFF']), val('abl', 'ABILITY BUTTONS', 1, ['TOP RIGHT', 'TOP LEFT']), { id: 'back', label: 'BACK' }];
     return [{ id: 'back', label: 'BACK' }];   // controls, credits: content drawn by the page
   }
   function menuTitle(id) { return CONFIRM[id] || { title: '', pause: 'PAUSED', levels: 'LEVEL SELECT', guide: 'FIELD GUIDE', options: 'OPTIONS', controls: 'CONTROLS', credits: 'CREDITS' }[id] || ''; }
@@ -621,7 +683,7 @@
   // ---- Field guide (D24): first-encounter windows with art + how to survive. [TOKENS] become keys or touch buttons. ----
   const GUIDE = {
     move: { name: 'MOVEMENT', art: 'chip', kicker: 'FIELD GUIDE \u2022 BASICS',
-      body: ['[MOVE] to walk. [JUMP] to jump \u2014 hold it to go higher.', 'Press [JUMP] again in the air to double jump.', '[UPDOWN] climbs ladders and drops through thin ledges.'],
+      body: ['[MOVE] to walk. [JUMP] to jump \u2014 hold it to go higher.', '[JUMP] again in the air to double jump.', '[UPDOWN] climbs ladders and drops through thin ledges.'],
       tip: 'The way out is up. Keep climbing.' },
     husk: { name: 'HUSK', art: 'prop_husk', kicker: 'OH NO \u2014 THIS IS A HUSK',
       body: ['Scrap sentry. Patrols its ledge and charges', 'when it sees you. One touch shuts you down.'],
@@ -635,9 +697,12 @@
     beacon: { name: 'BEACON', art: 'fx_beacon', kicker: 'CHECKPOINT',
       body: ['Touch a beacon to light it.', 'Shut down and you restart here.', 'Stand still by a lit beacon to recall a memory.'],
       tip: 'Your last failed run replays as a ghost. Learn from it.' },
+    prime: { name: 'HUSK PRIME', art: 'prop_husk', kicker: 'WARNING \u2014 HUSK PRIME',
+      body: ['The biggest husk in the Scar. Your pulse', 'clangs off its plating. When it flashes, it charges.'],
+      tip: '[JUMP] twice over the charge, or [PUSH] to jam it. [WAVE] while it slumps.' },
   };
   function guideText(str, touch) {
-    const K = touch ? { MOVE: 'D-PAD \u25c0 \u25b6', JUMP: 'JUMP', UPDOWN: 'D-PAD \u25b2 \u25bc', PULL: 'PULL', PUSH: 'PUSH', WAVE: 'WAVE' }
+    const K = touch ? { MOVE: 'DRAG LEFT SIDE \u25c0 \u25b6', JUMP: 'TAP RIGHT SIDE', UPDOWN: 'DRAG \u25b2 \u25bc', PULL: 'PULL', PUSH: 'PUSH', WAVE: 'WAVE' }
                     : { MOVE: '\u2190 \u2192', JUMP: 'SPACE', UPDOWN: '\u2191 \u2193', PULL: 'C', PUSH: 'X', WAVE: 'Z' };
     return str.replace(/\[(\w+)\]/g, (m, k) => K[k] || m);
   }
@@ -660,6 +725,7 @@
     events.forEach(e => {
       if (e.type === 'levelstart') guide('move');
       if (e.type === 'spot') guide('husk');
+      if (e.type === 'boss_wake' && GUIDE[e.boss]) guide(e.boss);
       if (e.type === 'part' && GUIDE[e.kind]) guide(e.kind);
       if (e.type === 'checkpoint') guide('beacon');
       if (e.type === 'levelstart' && STORY.intro[L]) STORY.intro[L].forEach((l, i) => once('intro:' + L + ':' + i, { form: 'thought', lines: [l] }));
@@ -672,6 +738,9 @@
       }
       if (e.type === 'spot') { once('husk', { form: 'thought', lines: [STORY.husk] }); queueMono(st, 'enemy'); }
       if (e.type === 'wave') queueMono(st, 'wave');
+      // Phase 5.5 bosses: canon lines only (mono.enemy); new boss lines wait for DCR-003.
+      if (e.type === 'boss_wake') once('boss:' + e.boss + ':wake', { form: 'thought', lines: [STORY.mono.enemy[0]] });
+      if (e.type === 'boss_down') { once('boss:' + e.boss + ':down', { form: 'thought', lines: [STORY.mono.enemy[4]] }); once('boss:' + e.boss + ':down2', { form: 'thought', lines: [STORY.mono.enemy[5]] }); }
       if (e.type === 'death' && ++st.deaths % 2 === 0) out.push({ form: 'thought', id: 'death', lines: [STORY.deaths[st.deathI++ % STORY.deaths.length]] });
       if (e.type === 'checkpoint') {
         queueMono(st, 'checkpoint'); st.queue.sort((a, b) => MONO_ORDER.indexOf(a) - MONO_ORDER.indexOf(b));
@@ -693,11 +762,11 @@
   function noteHz(n) { return 440 * Math.pow(2, (n - 69) / 12); }
 
   const EC = { W, H, STEP, MAX_STEPS, advance, KEYMAP, ACTIONS, createInput, magnetHalf,
-    GRAVITY, RUN_SPEED, JUMP_VEL, FLOOR_Y, createBox, stepBox, DJUMP_VEL, JUMP_CUT, COYOTE, BUFFER, MAX_FALL, stepCamera, CAM_TOP, CAM_BOT, TOWER, FOUNDRY, TOWERS, LEVELS, TESTROOM, makeHusk, resetHusks, stepHusks, huskKills, createRun, spawn, fireWave, stepWaves, touchCheckpoint, stepRun, solidsFor, makeSave, parseSave, SAVE_KEY,
+    GRAVITY, RUN_SPEED, JUMP_VEL, FLOOR_Y, createBox, stepBox, DJUMP_VEL, JUMP_CUT, COYOTE, BUFFER, MAX_FALL, stepCamera, CAM_TOP, CAM_BOT, TOWER, FOUNDRY, TOWERS, LEVELS, TESTROOM, makeHusk, resetHusks, stepHusks, huskKills, BOSS_TYPES, makeBoss, stepBosses, bossKills, bossesDown, createRun, spawn, fireWave, stepWaves, touchCheckpoint, stepRun, solidsFor, makeSave, parseSave, SAVE_KEY,
     HUSK_W, HUSK_H, HUSK_ART_W, HUSK_ART_H, STUN_STEPS, WAVE_COST, WAVE_CD, WAVE_R_WEAK, WAVE_R_FULL, REFUND, DEATH_STEPS, atGoal, stepMagnet, stepCrates, resetCrates, collect, shardTarget, instLevel, PART_TEXT,
     MAG_RANGE, MAG_STR, EN_MAX, EN_DRAIN, EN_REGEN, EN_DELAY, CLIMB_SPEED, CHIP_W, CHIP_H, overlaps, STREET, buildSolids,
     BOOT_LINES, BOOT_RESULT, OPENING, SCENE_LEN, LINE_STEPS, createDirector, stepDirector, bootView, loadProgress, openingView, noteHz, chipFrame, actSteps, lineLen, VID_STEPS, IMPACT_AT,
-    PAL, HAZ_COLOR, contrast, rng, makeWeather, stepWeather, flicker, lightning, LIGHTNING_PERIOD, governor, Q_WEATHER, dpadDirs,
+    PAL, HAZ_COLOR, contrast, rng, makeWeather, stepWeather, flicker, lightning, LIGHTNING_PERIOD, governor, Q_WEATHER, dpadDirs, swipeDirs, swipeLeash, isTap, SWIPE_LEASH,
     GUIDE, guideText, STORY, createStory, storyEvents, storyTake, storyNextOffer, SETTINGS_KEY, defaultSettings, parseSettings, menuRows, menuTitle, createMenu, stepMenu, tapMenu, LEVEL_NAMES };
   if (typeof module !== 'undefined' && module.exports) module.exports = EC;
   else root.EC = EC;

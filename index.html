@@ -8,29 +8,22 @@
   html,body{margin:0;height:100%;background:#0d1626;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
   video.panel{position:absolute;object-fit:cover;image-rendering:pixelated;display:none}
   canvas{position:absolute;image-rendering:pixelated;image-rendering:crisp-edges}
-  #pad{position:fixed;inset:auto 0 0 0;display:none;justify-content:space-between;padding:12px;pointer-events:none}
-  #pad .grp{display:flex;gap:10px;align-items:flex-end;pointer-events:auto}
-  #pad button{width:56px;height:56px;border-radius:12px;border:2px solid #6f8fb0;background:#1e232bcc;color:#c9d6e3;font:600 14px monospace}
-  #pad #mag{height:96px;background:linear-gradient(#3a4452cc 50%,#1e232bcc 50%)}
-  #dpad{display:none}
-  /* retro art buttons (assets/pad/*.png), on when the art loads */
-  #pad.art button{border:0;border-radius:0;background:center/contain no-repeat;color:transparent;font-size:0;image-rendering:pixelated;filter:drop-shadow(0 3px 0 #0008)}
-  #pad.art #dpad{display:block;width:132px;height:132px;background-image:url(assets/pad/dpad.png)} #pad.art #dpad.on{background-image:url(assets/pad/dpad_on.png)}
-  #pad.art .arrow{display:none}
-  #pad.art [data-a=jump]{width:78px;height:78px;background-image:url(assets/pad/jump.png)} #pad.art [data-a=jump].on{background-image:url(assets/pad/jump_on.png)}
-  #pad.art [data-a=wave]{width:78px;height:78px;background-image:url(assets/pad/wave.png)} #pad.art [data-a=wave].on{background-image:url(assets/pad/wave_on.png)}
-  #pad.art #mag{width:72px;height:118px;background-image:url(assets/pad/mag.png)} #pad.art #mag.push{background-image:url(assets/pad/mag_push.png)} #pad.art #mag.pull{background-image:url(assets/pad/mag_pull.png)}
-  #pad.art [data-a=pause]{width:44px;height:44px;align-self:flex-start;background-image:url(assets/pad/pause.png)} #pad.art [data-a=pause].on{background-image:url(assets/pad/pause_on.png)}
-  #pad.art button:active,#pad.art button.on{transform:translateY(2px)}
-  @media (pointer:coarse){body.ingame #pad{display:flex}}
+  /* Touch v2: drag left half = move, tap right half = jump; abilities as small buttons in a top corner (Options) */
+  #pad{display:none}
+  #abl,#pz{position:fixed;top:10px;display:flex;gap:8px;z-index:5}
+  #abl{right:10px} #pz{left:10px} body.abl-left #abl{right:auto;left:10px} body.abl-left #pz{left:auto;right:10px}
+  #abl button,#pz button{width:52px;height:52px;border:2px solid #e0a040;border-radius:6px;background:#1e232bb3;color:#e0a040;font:700 11px monospace;padding:0;opacity:.85}
+  #abl button.on,#pz button.on{background:#e0a040;color:#1e232b;transform:translateY(2px)}
+  #abl [data-a=wave]{border-color:#5ae6f0;color:#5ae6f0} #abl [data-a=wave].on{background:#5ae6f0;color:#1e232b}
+  #abl .servo{display:none} body.servo #abl .servo{display:block}
+  #pz button{width:40px;height:40px;opacity:.6}
+  #abl,#pz{display:none} @media (pointer:coarse){body.ingame #abl,body.ingame #pz{display:flex}}
 </style>
 </head>
 <body>
 <canvas id="c" width="560" height="300"></canvas>
-<div id="pad">
-  <div class="grp"><button id="dpad"></button><button class="arrow" data-a="left">◀</button><button class="arrow" data-a="right">▶</button><button class="arrow" data-a="up">▲</button><button class="arrow" data-a="down">▼</button><button data-a="pause">II</button></div>
-  <div class="grp"><button id="mag">PUSH<br><br>PULL</button><button data-a="wave">WAVE</button><button data-a="jump">JUMP</button></div>
-</div>
+<div id="abl"><button class="servo" data-a="pull">PULL</button><button class="servo" data-a="push">PUSH</button><button data-a="wave">WAVE</button></div>
+<div id="pz"><button data-a="pause">II</button></div>
 <script src="engine.js"></script>
 <script src="assets/assets.js"></script>
 <script src="assets/chip.js"></script>
@@ -58,35 +51,36 @@
   addEventListener('keyup', e => { const a = EC.KEYMAP[e.code]; if (a) input.release(a, 'k:'+e.code); });
   addEventListener('blur', () => input.releaseAll());
 
-  document.querySelectorAll('#pad button[data-a]').forEach(b => {
+  document.querySelectorAll('#abl button, #pz button').forEach(b => {   // corner buttons: hold = held action
     const a = b.dataset.a;
-    b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); input.press(a, 'p'+e.pointerId); b.classList.add('on'); });
+    b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); b.setPointerCapture(e.pointerId); input.press(a, 'p'+e.pointerId); b.classList.add('on'); });
     const up = e => { input.release(a, 'p'+e.pointerId); b.classList.remove('on'); };
     b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
   });
-  const mag = document.getElementById('mag'); const magHeld = {};
-  function magSet(e){
-    const r = mag.getBoundingClientRect(), half = EC.magnetHalf(e.clientY, r.top, r.height), id = 'p'+e.pointerId;
-    if (magHeld[id] && magHeld[id] !== half) input.release(magHeld[id], id);
-    if (magHeld[id] !== half){ input.press(half, id); magHeld[id] = half; }
-    mag.className = half;
-  }
-  mag.addEventListener('pointerdown', e => { e.preventDefault(); mag.setPointerCapture(e.pointerId); magSet(e); });
-  mag.addEventListener('pointermove', e => { if (magHeld['p'+e.pointerId]) magSet(e); });
-  const magUp = e => { const id = 'p'+e.pointerId; if (magHeld[id]){ input.release(magHeld[id], id); delete magHeld[id]; } mag.className = ''; };
-  mag.addEventListener('pointerup', magUp); mag.addEventListener('pointercancel', magUp);
-  // D-pad art: one pad, direction from the touch angle (EC.dpadDirs); slide between directions without lifting.
-  const dpad = document.getElementById('dpad'), dHeld = {};
-  function dpadSet(e){
-    const r = dpad.getBoundingClientRect(), id = 'p'+e.pointerId, now = EC.dpadDirs(e.clientX - r.left - r.width/2, e.clientY - r.top - r.height/2, r.width/2), was = dHeld[id] || [];
-    was.forEach(a => { if (!now.includes(a)) input.release(a, id); }); now.forEach(a => { if (!was.includes(a)) input.press(a, id); });
-    dHeld[id] = now; dpad.classList.toggle('on', Object.values(dHeld).some(v => v.length));
-  }
-  dpad.addEventListener('pointerdown', e => { e.preventDefault(); dpad.setPointerCapture(e.pointerId); dpadSet(e); });
-  dpad.addEventListener('pointermove', e => { if (dHeld['p'+e.pointerId]) dpadSet(e); });
-  const dUp = e => { const id = 'p'+e.pointerId; (dHeld[id] || []).forEach(a => input.release(a, id)); delete dHeld[id]; dpad.classList.toggle('on', Object.values(dHeld).some(v => v.length)); };
-  dpad.addEventListener('pointerup', dUp); dpad.addEventListener('pointercancel', dUp);
-  { const t = new Image(); t.onload = () => document.getElementById('pad').classList.add('art'); t.src = 'assets/pad/dpad.png'; }   // fallback: plain buttons
+  // Touch v2 gestures. Left half: drag = move/climb (floating origin, EC.swipeDirs), a still tap = jump.
+  // Right half: touch = jump straight away; hold for height; tap again in the air = double jump.
+  const tch = {};
+  const playing = () => dir.scene === 'game' && !menus.length && !panel && !cardText && !paused;
+  addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'touch' || !playing()) return;
+    const id = 't'+e.pointerId, left = e.clientX < innerWidth / 2;
+    tch[id] = { left, ox: e.clientX, oy: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now(), held: [], far: 0 };
+    if (!left){ input.press('jump', id); tch[id].held = ['jump']; }
+  });
+  addEventListener('pointermove', e => {
+    const id = 't'+e.pointerId, g = tch[id]; if (!g || !g.left) return;
+    g.ox = EC.swipeLeash(g.ox, e.clientX); g.oy = EC.swipeLeash(g.oy, e.clientY);
+    g.far = Math.max(g.far, Math.hypot(e.clientX - g.x0, e.clientY - g.y0));
+    const now = EC.swipeDirs(e.clientX - g.ox, e.clientY - g.oy);
+    g.held.forEach(a => { if (!now.includes(a)) input.release(a, id); }); now.forEach(a => { if (!g.held.includes(a)) input.press(a, id); }); g.held = now;
+  });
+  const tUp = e => {
+    const id = 't'+e.pointerId, g = tch[id]; if (!g) return; delete tch[id];
+    g.held.forEach(a => input.release(a, id));
+    if (g.left && EC.isTap(performance.now() - g.t0, g.far)){ input.press('jump', id); setTimeout(() => input.release('jump', id), 180); }   // a still tap on the move side jumps too
+  };
+  addEventListener('pointerup', tUp); addEventListener('pointercancel', tUp);
+  setInterval(() => { document.body.classList.toggle('servo', !!(run && run.abil.servo)); document.body.classList.toggle('abl-left', ST.abl === 1); }, 250);
 
   // ---- Assets: optional PNGs, code fallback (D17) ----
   const IMG = {};
@@ -261,7 +255,7 @@
   }
   function panelLen(){ return panel.lines.join('').length; }
   function guidePanel(k){ const g = EC.GUIDE[k], touch = matchMedia('(pointer:coarse)').matches;
-    return { form: 'guide', key: k, title: g.name, kicker: g.kicker, art: g.art, enemy: k === 'husk', lines: g.body.map(l => EC.guideText(l, touch)), tip: EC.guideText(g.tip, touch), t: 0, age: 0 }; }
+    return { form: 'guide', key: k, title: g.name, kicker: g.kicker, art: g.art, enemy: k === 'husk' || !!EC.BOSS_TYPES[k], lines: g.body.map(l => EC.guideText(l, touch)), tip: EC.guideText(g.tip, touch), t: 0, age: 0 }; }
   function stepPanel(o, len){   // typing: 2 chars/step; OK completes, then closes. Returns true when closed.
     if (o.form === 'guide'){ o.age = (o.age || 0) + 1; o.t = len; return o.age > 30 && (input.pressed('jump') || input.pressed('wave') || input.pressed('pause') || tapped); }
     const was = Math.floor(o.t); o.t = Math.min(len, o.t + 2); if (Math.floor(o.t / 6) > Math.floor(was / 6) && o.t < len) sfx.type();
@@ -340,6 +334,10 @@
       case 'empty': sfx.bad(); break;
       case 'stun': sfx.blip(); break;
       case 'break': sfx.impact(); break;
+      case 'boss_wake': sfx.bad(); bark = { sys: EC.BOSS_TYPES[ev.boss].name, t: 120 }; break;   // Phase 5.5
+      case 'boss_block': sfx.blip(); break;
+      case 'boss_hit': sfx.impact(); break;
+      case 'boss_down': sfx.coin(); bark = { sys: EC.BOSS_TYPES[ev.boss].name + ' // OFFLINE', t: 150 }; save(); break;
       case 'death': sfx.bad(); deathFlash = 30; save(); break;
       case 'respawn': box = run.b; camY = Math.min(Math.max(box.y - 150, 0), LV.h - EC.H); break;
       case 'goal': sfx.coin(); keepFrags(); loadLevel(lvIdx + 1); break;
@@ -524,6 +522,7 @@
     if (e.code === 'KeyH') showBoxes = !showBoxes;
     const n = ['Digit1','Digit2','Digit3'].indexOf(e.code); if (n >= 0 && dir.scene === 'game') loadLevel(n);   // debug warp
     if (e.code === 'Digit0' && dir.scene === 'game') loadLevel(-1);
+    if (e.code === 'KeyB' && dir.scene === 'game') loadLevel(0, { cp: 3 });   // debug: warp to the Husk Prime roof (CP4)
     if (e.code === 'KeyL' && dir.scene === 'game'){   // debug: preview story panels (memories, logs, cards) in turn
       const all = Object.entries(EC.STORY.mono).map(([k, v]) => ({ form: 'memory', lines: v })).concat(Object.values(EC.STORY.logs).map(l => ({ form: 'log', title: l.title, lines: l.lines })));
       dbgStory = (dbgStory + 1) % (all.length + EC.STORY.cards.length);
@@ -659,6 +658,18 @@
       cx.drawImage(h.stun ? grey('prop_husk', 1) : im, f*p.w, 0, p.w, p.h, 0, 0, p.w, p.h); cx.restore(); cx.globalAlpha = 1;
       if (h.stun && (gameT>>3)&1){ cx.fillStyle = '#5ae6f0'; cx.fillRect(h.x+4, h.y-6, 2, 2); cx.fillRect(h.x+12, h.y-8, 2, 2); }
     });
+    (LV.bosses || []).forEach(k => {   // Phase 5.5: no boss art yet: husk sprite at 2x, red while dangerous
+      const sc = 2, aw = EC.HUSK_ART_W*sc, ah = EC.HUSK_ART_H*sc, ax = Math.round(k.x + k.w/2 - aw/2), ay = Math.round(k.y + k.h - ah);
+      const dull = k.state === 'open' || k.state === 'down' || k.state === 'sleep', flash = k.state === 'tell' && (gameT>>2)&1;
+      if (!p || !im){ cx.fillStyle = dull ? '#5c4a52' : flash ? '#ff5a4a' : '#b03030'; cx.fillRect(k.x, k.y, k.w, k.h); }
+      else { const f = dull ? 0 : Math.floor(gameT / (k.state === 'charge' ? 3 : 7)) % p.n;
+        cx.save(); cx.translate(ax, ay); if (k.dir < 0){ cx.scale(-1, 1); cx.translate(-aw, 0); }
+        if (k.state === 'down') cx.globalAlpha = 0.5; if (k.state === 'hurt' && (gameT>>1)&1) cx.globalAlpha = 0.3;
+        cx.drawImage(dull ? grey('prop_husk', 0.8) : im, f*p.w, 0, p.w, p.h, 0, 0, aw, ah); cx.restore(); cx.globalAlpha = 1;
+        if (flash){ cx.save(); cx.globalCompositeOperation = 'lighter'; cx.fillStyle = 'rgba(255,90,74,0.45)'; cx.fillRect(ax, ay, aw, ah); cx.restore(); } }
+      if (k.state === 'open' && (gameT>>3)&1){ cx.fillStyle = '#5ae6f0'; cx.fillRect(k.x+6, k.y-8, 2, 2); cx.fillRect(k.x+20, k.y-10, 2, 2); }
+      if (k.state !== 'sleep' && k.state !== 'down') for (let n = 0; n < k.T.hp; n++){ cx.fillStyle = n < k.hp ? '#ff5a4a' : '#3a4452'; cx.fillRect(k.x + k.w/2 - k.T.hp*4 + n*8, ay - 6, 6, 3); }
+    });
     run.waves.forEach(w => { if (IMG.fx_wave){   // ring art scaled so its ring matches the wave radius (ring ≈ 0.45 of the image)
         const d = w.r / 0.45; cx.globalAlpha = Math.max(0, 1 - w.r / w.max) * 0.9 + 0.1; cx.drawImage(IMG.fx_wave, w.x - d/2, w.y - d/2, d, d); cx.globalAlpha = 1; return; }
       cx.strokeStyle = `rgba(90,230,240,${1 - w.r / w.max})`; cx.lineWidth = 2; cx.beginPath(); cx.arc(w.x, w.y, w.r, 0, Math.PI*2); cx.stroke(); cx.lineWidth = 1; });
@@ -753,7 +764,7 @@
 
   // ---- Menu panel: framed, amber blinking cursor, ◀ ▶ values, BACK row ----
   const CONTROLS = [['MOVE', '← →  /  A D'], ['JUMP / DOUBLE', 'SPACE  (↑ W)'], ['CLIMB / DROP', '↑ ↓  on ladders'], ['PULL / PUSH', 'C  /  X'],
-    ['WAVE', 'Z'], ['PAUSE', 'ESC  /  P'], ['RETRY', 'R'], ['TOUCH', 'D-PAD  JUMP  WAVE  PUSH|PULL']];
+    ['WAVE', 'Z'], ['PAUSE', 'ESC  /  P'], ['RETRY', 'R'], ['TOUCH', 'DRAG LEFT MOVE  TAP RIGHT JUMP']];
   const CREDITS = ['ECHO CHIP', '', 'DESIGN, STORY, ART', 'JAMES THE GIBLET', '', 'CODE', 'CLAUDE', '', 'CRITIC', 'GEMINI', '', 'THANKS FOR PLAYING', '', '"I REMEMBER."'];
   function drawMenu(){
     menuHits = []; const m = menus[menus.length - 1]; if (!m) return;

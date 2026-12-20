@@ -6,7 +6,7 @@ Who, what and why. The story text in these files is canon: keep its characters, 
 | File | What's in it |
 |---|---|
 | [BIBLE.md](BIBLE.md) | STET design-bible ledger: entries, flags, endings as flag states, name-lock bugs, change requests. |
-| [dcr/](dcr/) | Change requests (DCR-001, DCR-002) and Gemini's raw proposals. Everything there is PROPOSED until James ships it. |
+| [dcr/](dcr/) | Change requests (DCR-001, DCR-002, DCR-003) and Gemini's raw proposals. Everything there is PROPOSED until James ships it. |
 | [STORY_ARC.md](STORY_ARC.md) | The complete story arc: the opening scene, every chapter and the three endings. |
 | [LORE_SNIPPETS.md](LORE_SNIPPETS.md) | Every in-game line: system text, barks, fragment memories and Voss logs. |
 | [README_STORY.md](README_STORY.md) | The story sections copied word for word from the project README: the pitch, the full arc, chapters, ability ladder, Dr. Voss and sample lines. |

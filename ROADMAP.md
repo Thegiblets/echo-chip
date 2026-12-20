@@ -42,7 +42,11 @@ Lore at organic moments: thoughts, beacon memories, Voss logs, chapter cards.
 ## Phase 5 — Level 1: The Scar
 Climb out of the crater up the ruined building. Intro ejection, level around Core → Shard Sense → Servo Arm, 3 fragments, gate, transition card, text layer (D7).
 **Done when:** a fresh tester finishes in under 10 min without help; all Ch1 lines appear.
-**Status:** built (041c411); manual tester gate pending. Next: Husk Prime mini boss on the shared boss system (D26, R6).
+**Status:** built (041c411); manual tester gate pending. Husk Prime: Phase 5.5.
+
+## Phase 5.5 — Shared boss system + Husk Prime (D26, R6)
+Spec: `docs/specs/phase-5.5-bosses.md`.
+**Done when:** tests pass (state machine, wave only when open, goal lock, bot wins); James beats it in a few tries and it feels fair.
 
 ## Phase 6 — Level 2: Foundry Graves
 Burning factory where A-17 was built; climb furnaces, conveyor lifts and the smokestack. Gyro Spine (wall grip) for the stack shafts. Foundry fragments from STORY_ARC.

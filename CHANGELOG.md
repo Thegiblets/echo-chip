@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### 2026-12-20 — Touch controls v2 (D27)
+- Phone pad removed. Drag on the left half to move (and climb), tap the right half to jump; tap again in the air to double jump.
+- WAVE, PULL, PUSH as small corner buttons (PULL/PUSH appear with the Servo Arm). OPTIONS → ABILITY BUTTONS picks top right or top left; pause sits in the other corner.
+- Touch wording updated in the field guide, wall hints and CONTROLS. First wall hint moved in so it isn't clipped.
+- Engine: `swipeDirs`, `swipeLeash`, `isTap` (tested). Tests: 173.
+
+### 2026-12-20 — Phase 5.5: shared boss system + Husk Prime
+- `BOSS_TYPES` / `makeBoss` / `stepBosses` / `bossKills` / `bossesDown` in `engine.js`; the next boss is a new entry.
+- Husk Prime on the Scar's top roof (CP4): sleep → roar → walk → tell (flash) → charge → open. Wave only hurts while open; 3 HP. PUSH jams the charge into open. The Scar goal is locked until it's down.
+- Field guide entry `prime`; canon thoughts on wake and defeat (DCR-003). HP pips; husk art at 2× until real art exists.
+- Gemini critique 10: accepted magnet jam, direction-aware edge stop, harmful roar, 15-step grace after open, wave re-hit on open; rejected corner inset, energy refund, explicit arena bounds.
+- Debug key B warps to the boss roof. Tests: 169.
+
 ### 2026-12-20 — Story bible + continuity fixes (STET)
 - `lore/BIBLE.md` canon ledger, DCR-001/002, rulings R1–R10; D25/D26 (story spine, bosses, ending rules).
 - Boot screen adds `BUFFER CYCLE ..... 99.4% // OVERFLOW IMMINENT` (R3), why Chip was ejected.

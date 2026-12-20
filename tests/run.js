@@ -346,6 +346,77 @@ t('Phase 5: Scar servo gate: pulling to the node reaches the roof', () => { eq(s
 t('Phase 5: Scar servo gate: same moves without the Servo Arm fail', () => { eq(scarGateRun(false), false); });
 t('R3: boot shows the buffer overflow line', () => { eq(EC.BOOT_RESULT[7], '99.4% // OVERFLOW IMMINENT'); eq(EC.BOOT_LINES[6].trim().startsWith('MEMORY'), true); eq(EC.BOOT_LINES.length*EC.LINE_STEPS < EC.SCENE_LEN.boot, true); });
 t('N9: Scar has the Aethelburg sign', () => { eq(EC.TOWER.sign.a, 'WELCOME TO AETHELBURG'); eq(EC.TOWER.sign.b, 'THE SKY LIES'); });
+// ---- Phase 5.5: bosses ----
+function primeRun() { return EC.createRun(EC.TOWER, { cp: 3, abil: { shard: true, servo: true } }); }
+function bossOf(run) { return run.L.bosses[0]; }
+// Bot: jump twice over the charge, walk up and pulse while it is open.
+function primeFight(maxSteps, dodge) {
+  const run = primeRun(), i = EC.createInput(), evs = []; let jumpT = 0;
+  for (let k = 0; k < maxSteps; k++) {
+    i.releaseAll(); const b = run.b, kb = bossOf(run), d = (kb.x + kb.w / 2) - (b.x + b.w / 2);
+    if (kb.state === 'sleep' || kb.state === 'roar' || kb.state === 'walk') { if (Math.abs(d) < 70) i.press(d > 0 ? 'left' : 'right'); }
+    if (dodge && kb.state === 'charge' && Math.abs(d) < 90 && b.onGround && !jumpT) { i.press('jump'); jumpT = 1; }
+    else if (jumpT) { jumpT++; if (jumpT !== 14) i.press('jump'); if (jumpT > 60 || (b.onGround && jumpT > 4)) jumpT = 0; }   // hold, re-press for the double jump
+    if (kb.state === 'open' || kb.state === 'hurt') { if (Math.abs(d) > 30) i.press(d > 0 ? 'right' : 'left'); else if (kb.state === 'open') i.press('wave'); }
+    const ev = EC.stepRun(run, i, []); i.endStep(); evs.push(...ev);
+    if (kb.state === 'down') return { run, evs, won: true };
+  }
+  return { run, evs, won: false };
+}
+t('boss: Husk Prime sleeps until Chip stands on its roof, then wakes', () => {
+  const run = primeRun(), i = EC.createInput(); const ev = EC.stepRun(run, i, []);
+  eq(bossOf(run).state, 'roar'); eq(ev.some(e => e.type === 'boss_wake'), true);
+});
+t('boss: a wave only hurts it while open', () => {
+  const run = primeRun(), k = bossOf(run); k.state = 'walk';
+  const w = { x: k.x, y: k.y, r: 40, hit: [], refund: 0 }; run.waves = [w]; const ev = []; EC.stepWaves(run, ev);
+  eq(k.hp, 3); eq(ev.some(e => e.type === 'boss_block'), true);
+  k.state = 'open'; run.waves = [{ x: k.x, y: k.y, r: 40, hit: [], refund: 0, max: 60 }]; const ev2 = []; EC.stepWaves(run, ev2);
+  eq(k.hp, 2); eq(k.state, 'hurt');
+});
+t('boss: three hits put it down', () => {
+  const run = primeRun(), k = bossOf(run), ev = [];
+  for (let n = 0; n < 3; n++) { k.state = 'open'; run.waves = [{ x: k.x, y: k.y, r: 40, hit: [], refund: 0, max: 60 }]; EC.stepWaves(run, ev); }
+  eq(k.hp, 0); eq(ev.filter(e => e.type === 'boss_down').length, 1);
+});
+t('boss: the Scar goal is locked until Husk Prime is down', () => {
+  const run = primeRun(), b = run.b, goal = run.L.plats.find(p => p.goal);
+  b.x = goal.x + 10; b.y = goal.y - b.h; b.onGround = true;
+  eq(EC.atGoal(b, run.L), false); bossOf(run).state = 'down'; bossOf(run).hp = 0; eq(EC.atGoal(b, run.L), true);
+});
+t('boss: dying resets a live boss, a downed boss stays down', () => {
+  const run = primeRun(), k = bossOf(run); k.hp = 1; k.state = 'charge'; k.x = k.x0; EC.spawn(run);
+  eq(k.hp, 3); eq(k.state, 'sleep'); k.state = 'down'; k.hp = 0; EC.spawn(run); eq(k.state, 'down');
+});
+t('boss: PUSH jams a charge into open (critique 10)', () => {
+  const run = primeRun(), k = bossOf(run), i = EC.createInput(); k.state = 'charge'; k.t = 0; k.dir = -1; k.x = run.b.x + 60;
+  i.press('push'); EC.stepRun(run, i, []); eq(k.state, 'open');
+});
+t('boss: charge starting at the wall it faces away from still runs (critique 10)', () => {
+  const run = primeRun(), k = bossOf(run); k.state = 'charge'; k.t = 0; k.x = k.x1; k.dir = -1; EC.stepBosses(run.L, { x: 0, y: 0, w: 1, h: 1, onGround: false }, []);
+  eq(k.state, 'charge');
+});
+t('boss: walk is harmless for its first steps after open (critique 10)', () => {
+  const run = primeRun(), k = bossOf(run); k.state = 'walk'; k.t = 3; Object.assign(run.b, { x: k.x, y: k.y });
+  eq(EC.bossKills(run.b, run.L), false); k.t = 30; eq(EC.bossKills(run.b, run.L), true);
+});
+t('boss: a wave that touched it just before open can still hit (critique 10)', () => {
+  const run = primeRun(), k = bossOf(run); k.state = 'tell'; const w = { x: k.x, y: k.y, r: 40, hit: [], refund: 0, max: 60 }; run.waves = [w];
+  EC.stepWaves(run, []); eq(w.hit.length, 1); w.r = 10; k.state = 'charge'; k.x = k.x0; k.dir = -1; EC.stepBosses(run.L, { x: 0, y: 0, w: 1, h: 1 }, []);
+  eq(k.state, 'open'); w.x = k.x; w.y = k.y; w.r = 10; const ev = []; EC.stepWaves(run, ev); eq(k.hp, 2);
+});
+t('boss: standing still gets Chip killed by the charge', () => {
+  const r = primeFight(900, false); eq(r.evs.some(e => e.type === 'death' && e.cause === 'boss'), true);
+});
+t('boss: dodge the charge and pulse while open wins the fight', () => {
+  const r = primeFight(60 * 60, true); eq(r.won, true, 'deaths ' + r.run.deaths); eq(r.run.deaths, 0, 'clean bot run');
+});
+t('boss: wake and down give the guide and canon thoughts', () => {
+  const st = EC.createStory(); const b1 = EC.storyEvents(st, { level: 0 }, [{ type: 'boss_wake', boss: 'prime' }]);
+  eq(b1.some(x => x.form === 'guide' && x.key === 'prime'), true); eq(b1.some(x => x.lines && x.lines[0] === EC.STORY.mono.enemy[0]), true);
+  const b2 = EC.storyEvents(st, { level: 0 }, [{ type: 'boss_down', boss: 'prime' }]);
+  eq(b2.map(x => x.lines[0]).join('|'), "I won't end like them.|I can't.");
+});
 t('Phase 5: The Scar has its hints, servo hint gated on the part', () => { eq(EC.TOWER.hints.length, 4); eq(EC.TOWER.hints.filter(h => h.need === 'servo').length, 1); });
 t('levels: every level has one goal, a background and a name', () => {
   EC.LEVELS.forEach(L => { eq(L.plats.filter(p => p.goal).length, 1, L.name); if (!L.bg || !L.name) throw new Error('missing bg/name'); });
@@ -595,6 +666,13 @@ t('flicker: stays in 0.2..1 and actually flickers', () => { const v = new Set();
 t('lightning: one strike per window, flash in 0..1', () => { let strikes = 0, prev = 0;
   for (let i = 0; i < EC.LIGHTNING_PERIOD * 10; i++) { const f = EC.lightning(i); if (f < 0 || f > 1) throw new Error(f); if (f === 1 && prev !== 1) strikes++; prev = f; }
   eq(strikes, 10); });
+t('touch v2: small drags are dead, sideways drags move, steep drags climb', () => {
+  eq(EC.swipeDirs(5, 3).length, 0); eq(EC.swipeDirs(30, 4).join(), 'right'); eq(EC.swipeDirs(-30, 10).join(), 'left');
+  eq(EC.swipeDirs(3, -40).join(), 'up'); eq(EC.swipeDirs(-2, 40).join(), 'down'); });
+t('touch v2: the origin follows the finger so reversing is quick', () => { eq(EC.swipeLeash(0, 30), 0); eq(EC.swipeLeash(0, 200), 200 - EC.SWIPE_LEASH); eq(EC.swipeLeash(100, 0), EC.SWIPE_LEASH); });
+t('touch v2: a tap is short and still', () => { eq(EC.isTap(120, 4), true); eq(EC.isTap(400, 4), false); eq(EC.isTap(120, 30), false); });
+t('settings: ABILITY BUTTONS corner is TOP RIGHT/TOP LEFT', () => { eq(EC.defaultSettings().abl, 0); eq(EC.parseSettings('{"abl":5}').abl, 1);
+  eq(EC.menuRows('options', { settings: EC.defaultSettings() }).find(x => x.id === 'abl').names.join(), 'TOP RIGHT,TOP LEFT'); });
 t('dpad: centre is dead, cardinals single, diagonals double', () => {
   eq(EC.dpadDirs(3, 2, 60).length, 0); eq(EC.dpadDirs(50, 0, 60).join(), 'right'); eq(EC.dpadDirs(-50, 3, 60).join(), 'left');
   eq(EC.dpadDirs(0, -50, 60).join(), 'up'); eq(EC.dpadDirs(2, 50, 60).join(), 'down'); eq(EC.dpadDirs(40, -40, 60).sort().join(), 'right,up'); });
