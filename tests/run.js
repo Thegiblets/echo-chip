@@ -290,6 +290,21 @@ t('ladder: down from the top climbs back down', () => {
 t('chipFrame: climbing shows the climb pose', () => {
   const b = EC.createBox(); b.climb = {}; eq(EC.chipFrame(b, fakeIn([]), CHIP.anims, 0).name, 'climb');
 });
+// ---- Chip sheet 2: climb, fight, crouch, power ----
+require('../assets/chip2.js'); const CHIP2 = window.EC_CHIP2;
+const ALL = Object.assign({}, CHIP.anims, CHIP2.anims);
+t('chip2 sheet has climb, fight, crouch, power', () => { ['climb','fight','crouch','power'].forEach(n => { if (!CHIP2.anims[n]) throw new Error(n); }); });
+t('chipFrame: ladder uses the climb animation when it exists', () => {
+  const b = EC.createBox(); b.climb = {}; b.vy = -80; eq(EC.chipFrame(b, fakeIn([]), ALL, 0).name, 'climb');
+  eq(EC.chipFrame(b, fakeIn([]), ALL, 0).index, CHIP2.anims.climb.start);
+});
+t('chipFrame: hold down on the ground = crouch', () => {
+  const b = EC.createBox(); eq(EC.chipFrame(b, fakeIn(['down']), ALL, 0).name, 'crouch');
+});
+t('part pickup plays the power-up animation', () => {
+  const r = EC.createRun(EC.TESTROOM); r.L.husks.length = 0; r.b.x = 113;
+  EC.stepRun(r, EC.createInput(), []); eq(r.b.act && r.b.act.name, 'power');
+});
 t('goal: standing on the goal platform is detected', () => {
   const L = EC.FOUNDRY, g = L.plats.find(p => p.goal), b = EC.createBox(L);
   b.x = g.x + 5; b.y = g.y - b.h; b.onGround = true; eq(EC.atGoal(b, L), true);
@@ -507,6 +522,17 @@ t('critique 05: re-stunning a stunned husk gives no refund', () => {
   const r = EC.createRun(ARENA), h = r.L.husks[0]; h.stun = 50; r.b.x = h.x; r.b.y = 200 - r.b.h; r.b.energy = 50;
   const w = EC.fireWave(r), ev = []; for (let k = 0; k < 20; k++) EC.stepWaves(r, ev);
   eq(w.refund, 0); eq(h.stun, EC.STUN_STEPS); eq(ev.filter(e => e.type === 'stun').length, 0);
+});
+t('wave plays the fight animation once, then clears', () => {
+  const r = EC.createRun(ARENA); r.L.husks.length = 0; const i = EC.createInput(); i.press('wave');
+  EC.stepRun(r, i, []); i.endStep(); i.releaseAll(); eq(r.b.act.name, 'fight');
+  eq(EC.chipFrame(r.b, fakeIn([]), ALL, 0).name, 'fight');
+  for (let k = 0; k < 40; k++) { EC.stepRun(r, i, []); i.endStep(); } eq(r.b.act, null);
+});
+t('death plays the down animation, holding the last frame', () => {
+  const r = EC.createRun(ARENA), h = r.L.husks[0]; r.b.x = h.x; r.b.y = h.y + h.h - r.b.h; h.x += 5;
+  EC.stepRun(r, EC.createInput(), []); eq(r.b.act.name, 'down');
+  r.b.act.t = 1000; eq(EC.chipFrame(r.b, fakeIn([]), ALL, 0).index, CHIP.anims.down.start + CHIP.anims.down.n - 1);
 });
 t('levels: every husk stands on a surface; every checkpoint on a platform or floor', () => {
   EC.LEVELS.concat([EC.TESTROOM]).forEach(L => {

@@ -58,7 +58,7 @@
     const f = level ? (level.start && level.start.y || level.floor) : FLOOR_Y, x = level && level.start ? level.start.x : 40;
     return { x, y: f - CHIP_H, w: CHIP_W, h: CHIP_H, vx: 0, vy: 0, onGround: true, facing: 1,
       coyote: 0, buffer: 0, jumps: 0, djump: false, climb: null,
-      ext: 0, energy: EN_MAX, regenT: 0, mag: null, abil: { shard: false, servo: false } };
+      ext: 0, energy: EN_MAX, regenT: 0, mag: null, act: null, abil: { shard: false, servo: false } };
   }
   function overlaps(a, r) { return a.x < r.x + r.w && a.x + a.w > r.x && a.y < r.y + r.h && a.y + a.h > r.y; }
   // solids: [{x,y,w,h}] block on all sides. level: {floor, w, plats: [{x,y,w}]} one-way platforms.
@@ -244,6 +244,7 @@
     b.energy -= WAVE_COST; b.regenT = EN_DELAY; run.waveCd = WAVE_CD;
     const w = { x: b.x + b.w / 2, y: b.y + b.h / 2, r: 6, max: b.abil.capacitor ? WAVE_R_FULL : WAVE_R_WEAK, refund: 0, hit: [] };
     if (!b.onGround) b.vy -= WAVE_KICK;
+    b.act = { name: 'fight', t: 0, len: 32 };
     run.waves.push(w); return w;
   }
   function refund(run, w) { const g = Math.min(REFUND, WAVE_COST - w.refund); if (g > 0) { w.refund += g; run.b.energy = Math.min(EN_MAX, run.b.energy + g); } }
@@ -275,13 +276,15 @@
   }
   function die(run, cause) {
     run.deaths++; run.dead = DEATH_STEPS; run.ghost = run.rec; run.rec = []; run.waves = [];
+    run.b.act = { name: 'down', t: 0, len: DEATH_STEPS, hold: 1 };
     return { type: 'death', cause };
   }
   // One fixed step of play. Returns events: death, respawn, part, frag, checkpoint, stun, break, goal, wave, empty.
   function stepRun(run, input, staticSolids) {
     const ev = [], L = run.L;
     if (run.emptyFlash > 0) run.emptyFlash--;
-    if (run.dead > 0) { if (--run.dead === 0) { spawn(run); ev.push({ type: 'respawn' }); } return ev; }
+    if (run.dead > 0) { if (run.b.act) run.b.act.t++; if (--run.dead === 0) { spawn(run); ev.push({ type: 'respawn' }); } return ev; }
+    if (run.b.act && ++run.b.act.t >= run.b.act.len) run.b.act = null;
     if (run.waveCd > 0) run.waveCd--;
     if (input.pressed('wave')) { const w = fireWave(run); if (w === 'empty') ev.push({ type: 'empty' }); else if (w) ev.push({ type: 'wave', wave: w }); }
     const solids = solidsFor(run, staticSolids);
@@ -292,7 +295,7 @@
     const b = run.b;
     if (run.rec.length < GHOST_MAX) run.rec.push({ x: b.x, y: b.y, facing: b.facing, vx: b.vx, vy: b.vy, onGround: b.onGround, climb: !!b.climb, mag: !!b.mag });
     if (run.ghost.length) run.ghostI++;
-    collect(b, L).forEach(e => { ev.push(e); if (e.type === 'frag') b.energy = EN_MAX; });
+    collect(b, L).forEach(e => { ev.push(e); if (e.type === 'frag') b.energy = EN_MAX; if (e.type === 'part') b.act = { name: 'power', t: 0, len: 48 }; });
     const cp = touchCheckpoint(run); if (cp >= 0) ev.push({ type: 'checkpoint', index: cp });
     if (huskKills(b, L)) ev.push(die(run, 'husk'));
     else if (L.hazard && b.onGround && b.y + b.h >= L.floor - 0.5) ev.push(die(run, 'hazard'));
@@ -460,16 +463,28 @@
   }
   // Chip sprite: which animation + frame to show. anims = EC_CHIP.anims; t = steps.
   function chipFrame(b, input, anims, t) {
+    const pick = (name, f) => { const a = anims[name]; return { name, index: a.start + f, sheet: a.sheet }; };
+    if (b.act && anims[b.act.name]) {   // one-shot: fight (wave), power (part pickup), down (death)
+      const a = anims[b.act.name], f = Math.floor(b.act.t * a.fps / 60);
+      if (f < a.n) return pick(b.act.name, f);
+      if (b.act.hold) return pick(b.act.name, a.n - 1);
+    }
+    if (b.climb) {
+      if (anims.climb) return pick('climb', b.vy ? Math.floor(t * anims.climb.fps / 60) % anims.climb.n : 0);
+      return { name: 'climb', index: anims.jump.start + (b.vy ? Math.floor(t / 8) % 2 : 1) };   // fallback: jump frames
+    }
     let name = 'idle', f;
-    if (b.climb) { const a = anims.jump; return { name: 'climb', index: a.start + (b.vy ? Math.floor(t / 8) % 2 : 1) }; } // placeholder until a climb sheet exists
     if (b.mag) name = 'magnet';
     else if (input.down('wave')) name = 'wave';
     else if (!b.onGround) { name = 'jump'; f = b.vy < 0 ? 1 : 2; }
     else if (b.vx) name = 'run';
+    else if (input.down('down') && anims.crouch) { name = 'crouch'; f = 2; }   // hold the low pose
     const a = anims[name];
     if (f === undefined) f = a.fps ? Math.floor(t * a.fps / 60) % a.n : 0;
-    return { name, index: a.start + f };
+    return { name, index: a.start + f, sheet: a.sheet };
   }
+  // Steps a one-shot animation lasts (for clearing b.act).
+  function actSteps(anims, name) { const a = anims && anims[name]; return a ? Math.ceil(a.n * 60 / a.fps) : 30; }
   // Music: MIDI note → Hz.
   function noteHz(n) { return 440 * Math.pow(2, (n - 69) / 12); }
 
@@ -477,7 +492,7 @@
     GRAVITY, RUN_SPEED, JUMP_VEL, FLOOR_Y, createBox, stepBox, DJUMP_VEL, JUMP_CUT, COYOTE, BUFFER, MAX_FALL, stepCamera, CAM_TOP, CAM_BOT, TOWER, FOUNDRY, TOWERS, LEVELS, TESTROOM, makeHusk, resetHusks, stepHusks, huskKills, createRun, spawn, fireWave, stepWaves, touchCheckpoint, stepRun, solidsFor, makeSave, parseSave, SAVE_KEY,
     HUSK_W, HUSK_H, HUSK_ART_W, HUSK_ART_H, STUN_STEPS, WAVE_COST, WAVE_CD, WAVE_R_WEAK, WAVE_R_FULL, REFUND, DEATH_STEPS, atGoal, stepMagnet, stepCrates, resetCrates, collect, shardTarget, instLevel, PART_TEXT,
     MAG_RANGE, MAG_STR, EN_MAX, EN_DRAIN, EN_REGEN, EN_DELAY, CLIMB_SPEED, CHIP_W, CHIP_H, overlaps, STREET, buildSolids,
-    BOOT_LINES, BOOT_RESULT, OPENING, SCENE_LEN, LINE_STEPS, createDirector, stepDirector, bootView, loadProgress, openingView, noteHz, chipFrame, lineLen, VID_STEPS, IMPACT_AT };
+    BOOT_LINES, BOOT_RESULT, OPENING, SCENE_LEN, LINE_STEPS, createDirector, stepDirector, bootView, loadProgress, openingView, noteHz, chipFrame, actSteps, lineLen, VID_STEPS, IMPACT_AT };
   if (typeof module !== 'undefined' && module.exports) module.exports = EC;
   else root.EC = EC;
 })(this);

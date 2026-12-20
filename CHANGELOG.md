@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### 2026-12-20 — Chip sheet 2: climb, fight, crouch, power-up
+- James's 2nd sheet (`../echo-chip-raw/src/chip-sheet-2.jpg`) → `tools/slice_chip2.py` → `assets/chip2.png` (30 frames, same scale as sheet 1).
+- Ladders use the climb cycle; hold ↓ on solid ground to crouch; the wave plays the fight punch; part pickups play the power-up burst; death plays sheet 1's down frames (replaces the blink). One-shots via `b.act`. Tests: 103 passing.
+
 ### 2026-12-20 — Object art: anchor, wave, beacon, parts, crate, block
 - 8 stills from James → `tools/slice_fx.py` → `assets/fx/*.png` (black backgrounds become soft glow alpha; magenta keyed). Anchor, wave ring (scaled to radius), checkpoint lamp (grey until lit), Servo Arm + Shard Sense pickups, crate, cracked block replace the code-drawn placeholders (kept as fallbacks). Hex crystal (`fragment2.png`) sliced but unused — the Designer shard stays the fragment.
 

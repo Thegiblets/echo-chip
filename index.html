@@ -24,6 +24,7 @@
 <script src="engine.js"></script>
 <script src="assets/assets.js"></script>
 <script src="assets/chip.js"></script>
+<script src="assets/chip2.js"></script>
 <script src="assets/props.js"></script>
 <script>
 (function(){
@@ -66,6 +67,7 @@
   // ---- Assets: optional PNGs, code fallback (D17) ----
   const IMG = {};
   if (window.EC_CHIP) window.EC_ASSETS.chip = 'assets/chip.png';
+  if (window.EC_CHIP2) window.EC_ASSETS.chip2 = 'assets/chip2.png';
   Object.entries(window.EC_PROPS || {}).forEach(([k, p]) => { window.EC_ASSETS['prop_'+k] = p.src; });
   Object.entries(window.EC_ASSETS || {}).forEach(([k, src]) => {
     const im = new Image(); im.onload = () => { IMG[k] = im; }; im.src = src;
@@ -452,12 +454,10 @@
       cx.strokeStyle = `rgba(90,230,240,${1 - w.r / w.max})`; cx.lineWidth = 2; cx.beginPath(); cx.arc(w.x, w.y, w.r, 0, Math.PI*2); cx.stroke(); cx.lineWidth = 1; });
   }
   function drawGhost(){   // D9: last failed run, translucent
-    const C = window.EC_CHIP, r = run.ghost[run.ghostI];
-    if (!r || !C || !IMG.chip) return;
+    const r = run.ghost[run.ghostI];
+    if (!r || !IMG.chip) return;
     const fake = { vx: r.vx, vy: r.vy, onGround: r.onGround, climb: r.climb ? {} : null, mag: r.mag ? {} : null };
-    const f = EC.chipFrame(fake, { down: () => false }, C.anims, gameT);
-    cx.save(); cx.globalAlpha = 0.3; cx.translate(Math.round(r.x + 7), Math.round(r.y + 30)); cx.scale(r.facing, 1);
-    cx.drawImage(IMG.chip, f.index*C.cw, 0, C.cw, C.ch, -(C.cw>>1), -C.ch, C.cw, C.ch); cx.restore();
+    cx.globalAlpha = 0.3; blitChip(EC.chipFrame(fake, { down: () => false }, anims(), gameT), r.x + 7, r.y + 30, r.facing); cx.globalAlpha = 1;
   }
 
   function drawCard(){
@@ -468,14 +468,21 @@
     if (LV.hazard) txt('DON\'T FALL INTO THE ' + LV.hazard, EC.W/2, 180, P.slate, 8, 'center');
   }
   let gameT = 0;
+  // Both Chip sheets as one animation table; each anim remembers its sheet (sheet 2 only once its image has loaded).
+  const SHEETS = { chip: window.EC_CHIP, chip2: window.EC_CHIP2 };
+  function anims(){
+    const out = {};
+    Object.entries(SHEETS).forEach(([k, S]) => { if (S && IMG[k]) Object.entries(S.anims).forEach(([n, a]) => { out[n] = Object.assign({ sheet: k }, a); }); });
+    return out;
+  }
+  function blitChip(f, x, y, facing){   // x,y = feet
+    const S = SHEETS[f.sheet || 'chip'], im = IMG[f.sheet || 'chip'];
+    cx.save(); cx.translate(Math.round(x), Math.round(y)); cx.scale(facing, 1);
+    cx.drawImage(im, f.index*S.cw, 0, S.cw, S.ch, -(S.cw>>1), -S.ch, S.cw, S.ch); cx.restore();
+  }
   function drawChip(){
-    const C = window.EC_CHIP;
-    if (!C || !IMG.chip){ cx.fillStyle = '#e0a040'; cx.fillRect(Math.round(box.x),Math.round(box.y),box.w,box.h); return; }
-    const f = EC.chipFrame(box, input, C.anims, gameT);
-    const fx = Math.round(box.x + box.w/2), fy = Math.round(box.y + box.h); // feet
-    cx.save(); cx.translate(fx, fy); cx.scale(box.facing, 1);
-    cx.drawImage(IMG.chip, f.index*C.cw, 0, C.cw, C.ch, -(C.cw>>1), -C.ch, C.cw, C.ch);
-    cx.restore();
+    if (!SHEETS.chip || !IMG.chip){ cx.fillStyle = '#e0a040'; cx.fillRect(Math.round(box.x),Math.round(box.y),box.w,box.h); return; }
+    blitChip(EC.chipFrame(box, input, anims(), gameT), box.x + box.w/2, box.y + box.h, box.facing);
   }
 
   function draw(){
@@ -485,7 +492,7 @@
     cx.fillStyle = '#0d1626'; cx.fillRect(0,0,EC.W,EC.H);
     cx.save(); cx.translate(0, -Math.round(camY));
     drawTower(); drawProps(); drawHazards(); drawMagnetWorld(); drawGhost();
-    if (run.dead === 0 || (gameT>>2)&1) drawChip();
+    drawChip();
     if (showBoxes){ cx.strokeStyle = '#ff0'; cx.strokeRect(Math.round(box.x)+.5, Math.round(box.y)+.5, box.w, box.h); }
     cx.restore();
     cx.fillStyle = 'rgba(13,22,38,0.25)'; cx.fillRect(0,0,EC.W,EC.H); // noir grade
