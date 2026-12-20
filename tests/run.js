@@ -557,5 +557,32 @@ t('levels: every husk stands on a surface; every checkpoint on a platform or flo
 });
 t('noteHz: A4 = 440, A5 = 880', () => { near(EC.noteHz(69), 440, 1e-9); near(EC.noteHz(81), 880, 1e-9); });
 
+
+// ---- Phase 4: atmosphere ----
+t('contrast: WCAG ratio sanity', () => { eq(Math.round(EC.contrast('#000000', '#ffffff')), 21); eq(EC.contrast('#3a4452', '#3a4452'), 1); });
+EC.LEVELS.concat([EC.TESTROOM]).forEach(L => t('contrast: ' + L.name + ' fragments, beacon, HUD and hazard read on the background (>= 3:1)', () => {
+  const need = { frag: EC.PAL.frag, amber: EC.PAL.amber, hud: EC.PAL.rain, pale: EC.PAL.pale, lost: EC.PAL.alarm };
+  if (L.hazard) need.hazard = EC.HAZ_COLOR[L.hazard];
+  Object.entries(need).forEach(([k, c]) => { const r = EC.contrast(c, L.bgAvg); if (r < 3) throw new Error(k + ' ' + r.toFixed(2)); }); }));
+t('levels: every level has weather and ambience', () => { EC.LEVELS.forEach(L => { if (!L.weather || !L.amb || !L.bgAvg) throw new Error(L.name); }); });
+t('weather: seeded, so two runs match', () => {
+  const a = EC.makeWeather('rain', 50, 3), b = EC.makeWeather('rain', 50, 3);
+  for (let i = 0; i < 100; i++) { EC.stepWeather(a, i); EC.stepWeather(b, i); } eq(JSON.stringify(a), JSON.stringify(b)); });
+t('weather: particles wrap and stay on screen, count kept', () => { ['rain', 'embers', 'wind'].forEach(k => {
+  const w = EC.makeWeather(k, 80, 9); for (let i = 0; i < 2000; i++) EC.stepWeather(w, i); eq(w.ps.length, 80);
+  w.ps.forEach(p => { if (p.x < -12 || p.x > EC.W + 12 || p.y < -4 || p.y > EC.H + 4) throw new Error(k + ' escaped'); }); }); });
+t('weather: rain falls, embers rise, wind blows left', () => {
+  const r = EC.makeWeather('rain', 1, 1), e = EC.makeWeather('embers', 1, 1), w = EC.makeWeather('wind', 1, 1);
+  const ry = r.ps[0].y = 100, ey = e.ps[0].y = 100, wxx = w.ps[0].x = 300; EC.stepWeather(r, 0); EC.stepWeather(e, 0); EC.stepWeather(w, 0);
+  if (!(r.ps[0].y > ry && e.ps[0].y < ey && w.ps[0].x < wxx)) throw new Error('direction'); });
+t('flicker: stays in 0.2..1 and actually flickers', () => { const v = new Set();
+  for (let i = 0; i < 2000; i++) { const f = EC.flicker(i, 3); if (f < 0.2 || f > 1) throw new Error(f); v.add(f < 0.6 ? 'low' : 'high'); } eq(v.size, 2); });
+t('lightning: one strike per window, flash in 0..1', () => { let strikes = 0, prev = 0;
+  for (let i = 0; i < EC.LIGHTNING_PERIOD * 10; i++) { const f = EC.lightning(i); if (f < 0 || f > 1) throw new Error(f); if (f === 1 && prev !== 1) strikes++; prev = f; }
+  eq(strikes, 10); });
+t('governor: slow frames drop quality, fast frames restore it', () => { let g;
+  for (let i = 0; i < 200; i++) g = EC.governor(g, 33); eq(g.level, 0);
+  for (let i = 0; i < 700; i++) g = EC.governor(g, 16.7); eq(g.level, 2); });   // 60 Hz vsync must recover
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

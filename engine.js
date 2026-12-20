@@ -488,6 +488,56 @@
     if (f === undefined) f = a.fps ? Math.floor(t * a.fps / 60) % a.n : 0;
     return { name, index: a.start + f, sheet: a.sheet };
   }
+
+  // ---- Phase 4: atmosphere (pure) ----
+  const PAL = { navy: '#0d1626', char: '#1e232b', slate: '#3a4452', rain: '#6f8fb0', pale: '#c9d6e3', amber: '#e0a040', damber: '#8a5a20', red: '#b03030',
+    frag: '#5ae6f0', lava: '#f0803a', ember: '#ffb050', cloud: '#c9d6e3', alarm: '#ff5a4a' };
+  const HAZ_COLOR = { LAVA: PAL.lava, CLOUDS: PAL.cloud };
+  function lum(hex) { const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+  function contrast(a, b) { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  function rng(seed) { let s = seed >>> 0 || 1; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  // Weather particles in screen space (W×H). rain falls slanted, embers rise and sway, wind streaks fly sideways.
+  function makeWeather(kind, n, seed) {
+    const r = rng(seed || 7), ps = [];
+    for (let i = 0; i < n; i++) ps.push({ x: r() * W, y: r() * H, v: 0.6 + r() * 0.8, ph: r() * 6.28 });
+    return { kind, ps };
+  }
+  function stepWeather(wx, t) {
+    wx.ps.forEach(p => {
+      if (wx.kind === 'rain') { p.y += 5 * p.v; p.x -= 1.2 * p.v; }
+      else if (wx.kind === 'embers') { p.y -= 0.8 * p.v; p.x += Math.sin(t / 30 + p.ph) * 0.4; }
+      else { p.x -= 6 * p.v; p.y += Math.sin(t / 50 + p.ph) * 0.2; }
+      if (p.y > H + 4) { p.y -= H + 8; } if (p.y < -4) { p.y += H + 8; }
+      if (p.x < -12) { p.x += W + 24; } if (p.x > W + 12) { p.x -= W + 24; }
+    });
+  }
+  // Broken neon: mostly on, with seeded drop-outs. t in steps.
+  function flicker(t, seed) {
+    const k = Math.floor(t / 4), r = rng((seed || 1) * 9973 + k)();
+    if (r < 0.12) return 0.2; if (r < 0.2) return 0.55; return 0.85 + 0.15 * Math.sin(t / 7 + (seed || 1));
+  }
+  // Lightning: one strike per seeded window of 9–16 s; returns flash 0..1 (double flicker over ~0.4 s).
+  const LIGHTNING_PERIOD = 750;
+  function lightning(t) {
+    const w = Math.floor(t / LIGHTNING_PERIOD), at = w * LIGHTNING_PERIOD + Math.floor(rng(w * 31 + 5)() * (LIGHTNING_PERIOD - 210)) + 210, d = t - at;
+    if (d < 0 || d > 24) return 0; return d < 4 ? 1 : d < 8 ? 0.2 : d < 12 ? 0.7 : (24 - d) / 24 * 0.4;
+  }
+  // Quality governor (fed rAF deltas: 60 Hz vsync = 16.7 ms, so recovery is < 18 ms): level 2 full, 1 half weather, 0 quarter + no reflection.
+  const Q_WEATHER = [0.25, 0.5, 1];
+  function governor(g, ms) {
+    g = g || { level: 2, ema: 16, slow: 0, fast: 0 };
+    g.ema = g.ema * 0.9 + ms * 0.1;
+    if (g.ema > 20) { g.fast = 0; if (++g.slow >= 60 && g.level > 0) { g.level--; g.slow = 0; } }
+    else if (g.ema < 18) { g.slow = 0; if (++g.fast >= 300 && g.level < 2) { g.level++; g.fast = 0; } }
+    else { g.slow = 0; g.fast = 0; }
+    return g;
+  }
+  // Per-level atmosphere. bgAvg = background average after the noir grade (measured from assets/props/*.png).
+  Object.assign(TOWER, { weather: 'rain', amb: 'rain', lightning: 1, bgAvg: '#242934' });
+  Object.assign(FOUNDRY, { weather: 'embers', amb: 'furnace', bgAvg: '#272429' });
+  Object.assign(TOWERS, { weather: 'wind', amb: 'wind', bgAvg: '#253142' });
+  Object.assign(TESTROOM, { weather: 'rain', amb: 'rain', bgAvg: '#0d1626' });
   // Steps a one-shot animation lasts (for clearing b.act).
   function actSteps(anims, name) { const a = anims && anims[name]; return a ? Math.ceil(a.n * 60 / a.fps) : 30; }
   // Music: MIDI note → Hz.
@@ -497,7 +547,8 @@
     GRAVITY, RUN_SPEED, JUMP_VEL, FLOOR_Y, createBox, stepBox, DJUMP_VEL, JUMP_CUT, COYOTE, BUFFER, MAX_FALL, stepCamera, CAM_TOP, CAM_BOT, TOWER, FOUNDRY, TOWERS, LEVELS, TESTROOM, makeHusk, resetHusks, stepHusks, huskKills, createRun, spawn, fireWave, stepWaves, touchCheckpoint, stepRun, solidsFor, makeSave, parseSave, SAVE_KEY,
     HUSK_W, HUSK_H, HUSK_ART_W, HUSK_ART_H, STUN_STEPS, WAVE_COST, WAVE_CD, WAVE_R_WEAK, WAVE_R_FULL, REFUND, DEATH_STEPS, atGoal, stepMagnet, stepCrates, resetCrates, collect, shardTarget, instLevel, PART_TEXT,
     MAG_RANGE, MAG_STR, EN_MAX, EN_DRAIN, EN_REGEN, EN_DELAY, CLIMB_SPEED, CHIP_W, CHIP_H, overlaps, STREET, buildSolids,
-    BOOT_LINES, BOOT_RESULT, OPENING, SCENE_LEN, LINE_STEPS, createDirector, stepDirector, bootView, loadProgress, openingView, noteHz, chipFrame, actSteps, lineLen, VID_STEPS, IMPACT_AT };
+    BOOT_LINES, BOOT_RESULT, OPENING, SCENE_LEN, LINE_STEPS, createDirector, stepDirector, bootView, loadProgress, openingView, noteHz, chipFrame, actSteps, lineLen, VID_STEPS, IMPACT_AT,
+    PAL, HAZ_COLOR, contrast, rng, makeWeather, stepWeather, flicker, lightning, LIGHTNING_PERIOD, governor, Q_WEATHER };
   if (typeof module !== 'undefined' && module.exports) module.exports = EC;
   else root.EC = EC;
 })(this);

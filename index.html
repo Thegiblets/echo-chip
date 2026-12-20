@@ -115,13 +115,13 @@
     if (!ac) return; const o = ac.createOscillator(), g = ac.createGain();
     o.type = type; o.frequency.setValueAtTime(hz, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t+dur);
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t+dur);
-    o.connect(g); g.connect(master); o.start(t); o.stop(t+dur+0.02);
+    o.connect(g); g.connect(master); o.onended = () => g.disconnect(); o.start(t); o.stop(t+dur+0.02);
   }
   function noise(t, dur, vol){
     if (!ac) return;
     const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = noiseBuf;
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t+dur);
-    s.connect(g); g.connect(master); s.start(t); s.stop(t+dur);
+    s.connect(g); g.connect(master); s.onended = () => g.disconnect(); s.start(t); s.stop(t+dur);
   }
   const sfx = {
     blip: () => ac && tone(1320, ac.currentTime, 0.04, 'square', 0.15),
@@ -190,6 +190,8 @@
       if (box.energy <= 0.5 && (input.down('pull') || input.down('push')) && box.abil.servo) run.emptyFlash = 10;
       if (bark && --bark.t <= 0) bark = null;
       stepCount++; gameT++;
+      if (wx) EC.stepWeather(wx, gameT);
+      if (LV.lightning){ const f = EC.lightning(gameT); if (f === 1 && lastFlash !== 1) thunder(); lastFlash = f; }
     }
     input.endStep();
   }
@@ -222,7 +224,59 @@
     if (shake > 0) shake--;
   }
 
-  const P = { navy:'#0d1626', char:'#1e232b', slate:'#3a4452', rain:'#6f8fb0', pale:'#c9d6e3', amber:'#e0a040', damber:'#8a5a20', red:'#b03030' };
+  const P = EC.PAL;
+  // ---- Phase 4: atmosphere — weather, lightning, ambience, quality governor ----
+  let wx = null, gov = { level: /[?&]q=low/.test(location.search) ? 0 : 2, ema: 16, slow: 0, fast: 0 }, amb = null, lastFlash = 0;
+  function ambStop(){ if (!amb) return; const a = amb; a.g.gain.setTargetAtTime(0, ac.currentTime, 0.3); setTimeout(() => { a.nodes.forEach(n => { try { n.stop(); } catch (e) {} n.disconnect(); }); a.g.disconnect(); }, 1500); amb = null; }
+  function ambStart(kind){
+    if (!ac || (amb && amb.kind === kind)) return; ambStop();
+    const g = ac.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(1, ac.currentTime, 0.6); g.connect(master);
+    const src = ac.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    const f = ac.createBiquadFilter(), v = ac.createGain(), nodes = [src];
+    if (kind === 'rain'){ f.type = 'highpass'; f.frequency.value = 1400; v.gain.value = 0.10; }
+    else if (kind === 'furnace'){ f.type = 'lowpass'; f.frequency.value = 260; v.gain.value = 0.45;
+      const o = ac.createOscillator(), og = ac.createGain(); o.type = 'sine'; o.frequency.value = 49; og.gain.value = 0.09; o.connect(og); og.connect(g); o.start(); nodes.push(o); }
+    else { f.type = 'bandpass'; f.frequency.value = 520; f.Q.value = 0.8; v.gain.value = 0.32;
+      const l = ac.createOscillator(), lg = ac.createGain(); l.frequency.value = 0.13; lg.gain.value = 320; l.connect(lg); lg.connect(f.frequency); l.start(); nodes.push(l); }
+    src.connect(f); f.connect(v); v.connect(g); src.start(); amb = { kind, g, nodes };
+  }
+  function ambTick(){
+    if (!ac || !amb) return; const t = ac.currentTime;
+    if (amb.kind === 'rain' && Math.random() < 0.025) tone(1800 + Math.random()*1600, t, 0.05, 'sine', 0.025, 700);   // drips
+    if (amb.kind === 'furnace' && Math.random() < 0.04) noise(t, 0.02 + Math.random()*0.03, 0.06);                    // crackle
+  }
+  function thunder(){ if (!ac) return; const t = ac.currentTime + 0.8; noise(t, 2.6, 0.32); tone(46, t, 2.2, 'sine', 0.4, 28); }
+  function drawWeather(){
+    if (!wx) return;
+    const n = Math.round(wx.ps.length * EC.Q_WEATHER[gov.level]);
+    for (let i = 0; i < n; i++){ const p = wx.ps[i];
+      if (wx.kind === 'rain'){ cx.fillStyle = P.rain; cx.fillRect(p.x|0, p.y|0, 1, 3); }
+      else if (wx.kind === 'embers'){ cx.globalAlpha = 0.4 + 0.6*EC.flicker(gameT, i); cx.fillStyle = i % 3 ? P.ember : P.lava; cx.fillRect(p.x|0, p.y|0, 1, 1 + (i % 2)); }
+      else { cx.globalAlpha = 0.18 + 0.2*p.v; cx.fillStyle = P.pale; cx.fillRect(p.x|0, p.y|0, 4 + (p.v*6|0), 1); } }
+    cx.globalAlpha = 1;
+  }
+  function drawLightning(){
+    if (!LV.lightning) return; const f = EC.lightning(gameT);
+    if (f > 0){ cx.fillStyle = `rgba(201,214,227,${f*0.32})`; cx.fillRect(0, 0, EC.W, EC.H); }
+  }
+  const GREY = {};   // grayscale copies baked once (cx.filter per frame stalls mobile GPUs)
+  function grey(k, br){ if (GREY[k]) return GREY[k]; const im = IMG[k], c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
+    const g = c.getContext('2d'); g.filter = 'grayscale(1) brightness(' + br + ')'; g.drawImage(im, 0, 0); return GREY[k] = c; }
+  function drawHazardSurface(){   // the death line, drawn so it reads
+    if (!LV.hazard || LV.floor - camY > EC.H + 40) return; const y = LV.floor;
+    if (LV.hazard === 'LAVA'){
+      cx.save(); cx.globalCompositeOperation = 'lighter';
+      const g = cx.createLinearGradient(0, y - 40, 0, y); g.addColorStop(0, 'rgba(240,128,58,0)'); g.addColorStop(1, 'rgba(240,128,58,0.35)');
+      cx.fillStyle = g; cx.fillRect(0, y - 40, LV.w, 40); cx.restore();
+      cx.fillStyle = '#8a2a10'; cx.fillRect(0, y + 2, LV.w, LV.h - y);
+      for (let x = 0; x < LV.w; x += 2){ const h = 2 + Math.sin(x/9 + gameT/14)*1.5 + Math.sin(x/23 - gameT/21);
+        cx.fillStyle = P.lava; cx.fillRect(x, y + 2 - h, 2, h + 1); if (((x*7 + gameT) % 97) < 2){ cx.fillStyle = P.ember; cx.fillRect(x, y - h - 1, 1, 1); } }
+    } else {
+      for (let i = 0; i < 14; i++){ const cxp = ((i * 61 + gameT * (0.15 + (i % 3)*0.08)) % (LV.w + 80)) - 40, cy = y + 4 + (i % 4) * 5;
+        cx.fillStyle = `rgba(201,214,227,${0.35 + (i % 3)*0.15})`; cx.beginPath(); cx.ellipse(cxp, cy, 34 + (i % 5)*6, 7, 0, 0, Math.PI*2); cx.fill(); }
+      cx.fillStyle = P.cloud; cx.fillRect(0, y + 14, LV.w, LV.h - y);
+    }
+  }
   function txt(s, x, y, col, size, align){ cx.fillStyle = col; cx.font = (size||8)+'px monospace'; cx.textAlign = align||'left'; cx.fillText(s, x, y); cx.textAlign = 'left'; }
   function drawRain(speed){
     cx.fillStyle = P.rain;
@@ -314,12 +368,13 @@
   }
   function clearSave(){ try { localStorage.removeItem(EC.SAVE_KEY); } catch (e) {} fragsSaved = {}; }
   function loadLevel(i, opts){
-    if (i >= EC.LEVELS.length){ ended = true; card = 1e9; return; }   // Sky Lab not built yet
+    if (i >= EC.LEVELS.length){ ended = true; card = 1e9; ambStop(); return; }   // Sky Lab not built yet
     opts = opts || {};
     const abil = opts.abil || (run ? run.abil : undefined), deaths = opts.deaths != null ? opts.deaths : (run ? run.deaths : 0);
     lvIdx = i; ended = false;
     run = EC.createRun(i < 0 ? EC.TESTROOM : EC.LEVELS[i], { abil, deaths, cp: opts.cp, fragsGot: fragsSaved[i] });
     LV = run.L; box = run.b; levelVideo(LV.bgVid);
+    if (!wx || wx.kind !== LV.weather) wx = EC.makeWeather(LV.weather, LV.weather === 'rain' ? 110 : 70, i + 11); ambStart(LV.amb);
     solids = LV.props ? EC.buildSolids(EC.STREET, PR, LV.floor) : [];
     camY = Math.min(Math.max(box.y - 150, 0), LV.h - EC.H); card = i < 0 || opts.cp >= 0 ? 0 : 150; bark = null;
     save();
@@ -402,7 +457,7 @@
     }
     const fr = LV.frags || [];
     if (fr.length) txt('◆ ' + fr.filter(f => f.got).length + '/' + fr.length, EC.W - 74, 22, '#5ae6f0');
-    txt('LOST ' + run.deaths, EC.W - 74, 34, '#b03030');
+    txt('LOST ' + run.deaths, EC.W - 74, 34, P.alarm);
     const tg = EC.shardTarget(box, LV);
     if (tg && (tg.y - camY < 8 || tg.y - camY > EC.H - 8)){   // Shard Sense: arrow at the screen edge toward an off-screen fragment
       const ccx = box.x + box.w/2, ccy = box.y + box.h/2 - camY, ang = Math.atan2(tg.y - camY - ccy, tg.x - ccx);
@@ -432,8 +487,11 @@
     (LV.checkpoints || []).forEach((c, i) => {   // beacon: grey post, amber light when active; pulses toward fragments (D8)
       const on = i <= run.cp, pulse = 0.5 + 0.5*Math.sin(gameT/10);
       if (IMG.fx_beacon){ const im = IMG.fx_beacon;   // lamp: dark and grey until lit, then pulsing amber
-        cx.save(); if (!on){ cx.filter = 'grayscale(1) brightness(0.55)'; } else cx.globalAlpha = 0.85 + 0.15*pulse;
-        cx.drawImage(im, Math.round(c.x - im.width/2), c.y - im.height); cx.restore(); cx.filter = 'none'; }
+        cx.save(); if (!on) cx.globalAlpha = EC.flicker(gameT, i + 1); else cx.globalAlpha = 0.85 + 0.15*pulse;
+        cx.drawImage(on ? im : grey('fx_beacon', 0.55), Math.round(c.x - im.width/2), c.y - im.height); cx.restore(); }
+      if (on){ const ly = c.y - (IMG.fx_beacon ? IMG.fx_beacon.height * 0.8 : 20), g = cx.createRadialGradient(c.x, ly, 2, c.x, ly, 46);   // warm light pool
+        g.addColorStop(0, `rgba(224,160,64,${0.22 + 0.06*pulse})`); g.addColorStop(1, 'rgba(224,160,64,0)');
+        cx.save(); cx.globalCompositeOperation = 'lighter'; cx.fillStyle = g; cx.fillRect(c.x - 46, ly - 46, 92, 92); cx.restore(); }
       else { cx.fillStyle = '#3a4452'; cx.fillRect(c.x-1, c.y-18, 3, 18); cx.fillStyle = on ? '#e0a040' : '#1e232b'; cx.fillRect(c.x-3, c.y-23, 7, 6); }
       if (on && !IMG.fx_beacon){ cx.fillStyle = `rgba(224,160,64,${0.2*pulse})`; cx.fillRect(c.x-8, c.y-28, 17, 16); }
       const tg = (LV.frags || []).filter(f => !f.got).sort((a, b) => Math.hypot(a.x-c.x, a.y-c.y) - Math.hypot(b.x-c.x, b.y-c.y))[0];
@@ -447,8 +505,8 @@
       if (!p || !im){ cx.fillStyle = h.stun ? '#5c4a52' : '#b03030'; cx.fillRect(h.x, h.y, h.w, h.h); return; }
       const f = h.stun ? 0 : Math.floor(gameT / (h.sees ? 5 : 8)) % p.n;
       cx.save(); cx.translate(ax, ay); if (h.dir < 0){ cx.scale(-1, 1); cx.translate(-p.w, 0); }   // art faces right
-      if (h.stun){ cx.globalAlpha = 0.55; cx.filter = 'grayscale(1)'; }
-      cx.drawImage(im, f*p.w, 0, p.w, p.h, 0, 0, p.w, p.h); cx.restore(); cx.filter = 'none'; cx.globalAlpha = 1;
+      if (h.stun) cx.globalAlpha = 0.55;
+      cx.drawImage(h.stun ? grey('prop_husk', 1) : im, f*p.w, 0, p.w, p.h, 0, 0, p.w, p.h); cx.restore(); cx.globalAlpha = 1;
       if (h.stun && (gameT>>3)&1){ cx.fillStyle = '#5ae6f0'; cx.fillRect(h.x+4, h.y-6, 2, 2); cx.fillRect(h.x+12, h.y-8, 2, 2); }
     });
     run.waves.forEach(w => { if (IMG.fx_wave){   // ring art scaled so its ring matches the wave radius (ring ≈ 0.45 of the image)
@@ -484,7 +542,10 @@
   }
   function drawChip(){
     if (!SHEETS.chip || !IMG.chip){ cx.fillStyle = '#e0a040'; cx.fillRect(Math.round(box.x),Math.round(box.y),box.w,box.h); return; }
-    blitChip(EC.chipFrame(box, input, anims(), gameT), box.x + box.w/2, box.y + box.h, box.facing);
+    const fr = EC.chipFrame(box, input, anims(), gameT), fy = box.y + box.h;
+    if (LV.weather === 'rain' && box.onGround && Math.abs(fy - LV.floor) < 2 && gov.level > 0){   // wet reflection
+      cx.save(); cx.globalAlpha = 0.2; cx.translate(0, fy); cx.scale(1, -0.45); cx.translate(0, -fy); blitChip(fr, box.x + box.w/2, fy, box.facing); cx.restore(); }
+    blitChip(fr, box.x + box.w/2, fy, box.facing);
   }
 
   function draw(){
@@ -493,15 +554,15 @@
     if (dir.scene !== 'game') return drawScene();
     cx.fillStyle = '#0d1626'; cx.fillRect(0,0,EC.W,EC.H);
     cx.save(); cx.translate(0, -Math.round(camY));
-    drawTower(); drawProps(); drawHazards(); drawMagnetWorld(); drawGhost();
+    drawTower(); drawProps(); drawHazards(); drawHazardSurface(); drawMagnetWorld(); drawGhost();
     drawChip();
     if (showBoxes){ cx.strokeStyle = '#ff0'; cx.strokeRect(Math.round(box.x)+.5, Math.round(box.y)+.5, box.w, box.h); }
     cx.restore();
     cx.fillStyle = 'rgba(13,22,38,0.25)'; cx.fillRect(0,0,EC.W,EC.H); // noir grade
-    drawRain(1);
+    drawWeather(); drawLightning(); ambTick();
     cx.fillStyle = '#6f8fb0'; cx.font = '8px monospace';
     const held = EC.ACTIONS.filter(a => input.down(a)).join(' ');
-    cx.fillText(`steps/s ${sps}  ${held}   ${LV.name}  height ${Math.max(0, Math.round((LV.floor - box.y - box.h)/10))} m   H 1-3/0 F1-F3`, 4, 10);
+    cx.fillText(`steps/s ${sps} q${gov.level}  ${held}   ${LV.name}  height ${Math.max(0, Math.round((LV.floor - box.y - box.h)/10))} m   H 1-3/0 F1-F3`, 4, 10);
     if (deathFlash > 0){ cx.fillStyle = `rgba(176,48,48,${deathFlash/60})`; cx.fillRect(0, 0, EC.W, EC.H); deathFlash--; }
     drawHud();
     if (card > 0) drawCard();
@@ -509,7 +570,7 @@
   }
 
   function frame(now){
-    const r = EC.advance(acc, (now-last)/1000); acc = r.acc; last = now;
+    const r = EC.advance(acc, (now-last)/1000); if (dir.scene === 'game' && now - last < 250) gov = EC.governor(gov, now - last); acc = r.acc; last = now;
     for (let i = 0; i < r.steps; i++) step();
     if (now - spsT >= 1000){ sps = stepCount; stepCount = 0; spsT = now; }
     draw(); requestAnimationFrame(frame);

@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### 2026-12-20 — Phase 4: Atmosphere
+- Spec `docs/specs/phase-4.md`. Palette moved to `EC.PAL`; `EC.contrast` (WCAG) with per-level `bgAvg` — fragments, beacon amber, HUD text, LOST counter and hazard colour all ≥ 3:1 on every level (tested).
+- Weather per level (Scar rain, Foundry rising embers, Towers wind streaks), seeded and stepped at 60 Hz; Scar lightning with delayed thunder; unlit beacons flicker, lit ones cast a warm light pool; lava glow / cloud band at the death line; wet reflection on the Scar street.
+- Procedural ambience per level (rain hiss + drips, furnace drone + crackle, LFO wind). Audio nodes disconnect when done.
+- Quality governor (`EC.governor`): drops weather density / reflection when frames run > 20 ms, recovers under 18 ms; `?q=low` forces low. Debug line shows `q0–q2`.
+- Gemini critique 06: accepted 8 (governor recovery under vsync, node disconnects, ambience stop at end, no per-frame `cx.filter`, weather + thunder in fixed step, hazard culling, LOST contrast, reflection only on the street); rejected 2 (fallback lamp vanishing — it doesn't; GC leak framing — fixed anyway via disconnect).
+- Tests: 119 passing. Gate pending: 60 fps on a mid-range phone with weather on (James).
+
 ### 2026-12-20 — Chip sheet 3: walk, air, landing, pulse shot, guard, shutdown
 - James's 3rd sheets (`../echo-chip-raw/src/chip-sheet-3a.jpg`, `3b.jpg`) → `tools/slice_chip3.py` → `assets/chip3.png` (47 frames); later sheets override same-named anims.
 - New walk cycle; rise/fall air frames by vy; landing one-shot (skipped when running); wave = pulse shot; magnet = guard glow loop; death = shutdown collapse. Unused rows: jump launch, wall slide, ledge hang, crouch attack, dive kick, hurt. Tests: 107 passing.
