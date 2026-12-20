@@ -164,10 +164,18 @@
     }
     tapped = false;
     if (input.pressed('pause')) paused = !paused;
-    if (input.pressed('restart')) loadLevel(lvIdx);
+    if (input.pressed('restart')) loadLevel(LV.name === 'TEST ROOM' ? -1 : lvIdx);
     if (card > 0){ card--; input.endStep(); return; }
-    if (!paused){ EC.stepBox(box, input, solids, LV); camY = EC.stepCamera(camY, box, LV); stepCount++; gameT++;
-      if (LV.hazard && box.onGround && box.y + box.h >= LV.floor - 0.5){ sfx.bad(); box = EC.createBox(LV); camY = LV.h - EC.H; } // Phase 3 replaces with death/checkpoint
+    if (!paused){
+      EC.stepCrates(LV, solids); EC.stepBox(box, input, solids.concat(LV.crates), LV); camY = EC.stepCamera(camY, box, LV); stepCount++; gameT++;
+      if (box.mag && !wasMag) sfx.blip(); wasMag = !!box.mag;
+      if (box.energy <= 0.5 && (input.down('pull') || input.down('push')) && box.abil.servo) emptyFlash = 10;
+      EC.collect(box, LV).forEach(ev => {
+        if (ev.type === 'part'){ const T = EC.PART_TEXT[ev.kind]; sfx.coin(); bark = { sys: T.sys, line: T.bark, t: 200 }; }
+        else { sfx.ok(); box.energy = EC.EN_MAX; }
+      });
+      if (bark) { if (--bark.t <= 0) bark = null; } if (emptyFlash > 0) emptyFlash--;
+      if (LV.hazard && box.onGround && box.y + box.h >= LV.floor - 0.5){ sfx.bad(); box = newBox(); EC.resetCrates(LV); camY = LV.h - EC.H; } // Phase 3 replaces with death/checkpoint
       if (EC.atGoal(box, LV)){ sfx.coin(); loadLevel(lvIdx + 1); }
       husk.x += husk.dir * 0.4; if (husk.x < 210 || husk.x > 350) husk.dir *= -1; }
     input.endStep();
@@ -267,16 +275,21 @@
   // ---- Level: the tower (one tall background, camera scrolls vertically) ----
   const PR = window.EC_PROPS || {};
   let camY = 0, showBoxes = false, ended = false;
+  let bark = null, wasMag = false, emptyFlash = 0;
+  function newBox(){ const abil = box ? box.abil : null, b = EC.createBox(LV); if (abil) b.abil = abil; return b; }   // abilities carry over
   function loadLevel(i){
     if (i >= EC.LEVELS.length){ ended = true; card = 1e9; return; }   // Sky Lab not built yet
-    lvIdx = i; LV = EC.LEVELS[i]; ended = false;
+    lvIdx = i; LV = EC.instLevel(i < 0 ? EC.TESTROOM : EC.LEVELS[i]); ended = false;
     solids = LV.props ? EC.buildSolids(EC.STREET, PR, LV.floor) : [];
-    box = EC.createBox(LV); camY = LV.h - EC.H; card = 150;
+    box = newBox(); camY = LV.h - EC.H; card = i < 0 ? 0 : 150; bark = null;
   }
   loadLevel(0);
   addEventListener('keydown', e => {
     if (e.code === 'KeyH') showBoxes = !showBoxes;
     const n = ['Digit1','Digit2','Digit3'].indexOf(e.code); if (n >= 0 && dir.scene === 'game') loadLevel(n);   // debug warp
+    if (e.code === 'Digit0' && dir.scene === 'game') loadLevel(-1);                                              // test room
+    if (e.code === 'F1'){ e.preventDefault(); box.abil.servo = !box.abil.servo; }                                // debug: toggle Servo Arm
+    if (e.code === 'F2'){ e.preventDefault(); box.abil.shard = !box.abil.shard; }                                // debug: toggle Shard Sense
   });   // debug: show platforms/hitboxes
   function prop(k, i, x){ const p = PR[k], im = IMG['prop_'+k]; if (!p || !im) return;
     cx.drawImage(im, i*p.w, 0, p.w, p.h, Math.round(x), LV.floor - p.h + 1, p.w, p.h); }
@@ -297,6 +310,56 @@
       cx.strokeStyle = '#f33'; solids.forEach(r => cx.strokeRect(r.x+.5, r.y+.5, r.w, r.h)); }
   }
   const husk = { x: 300, dir: -1 };
+  // ---- Phase 2 drawing: anchors, crates, pickups, fragments, magnet beam ----
+  function drawMagnetWorld(){
+    const pulse = 0.5 + 0.5*Math.sin(gameT/8);
+    (LV.anchors || []).forEach(a => {   // magnetic node: dark housing, cyan core, range ring when Servo Arm is online
+      cx.fillStyle = '#1e232b'; cx.fillRect(a.x-6, a.y-6, 12, 12); cx.fillStyle = '#3a4452'; cx.fillRect(a.x-5, a.y-5, 10, 10);
+      cx.fillStyle = `rgba(90,230,240,${0.6+0.4*pulse})`; cx.fillRect(a.x-2, a.y-2, 4, 4);
+      if (box.abil.servo){ const d = Math.hypot(a.x-box.x-box.w/2, a.y-box.y-box.h/2);
+        if (d < EC.MAG_RANGE){ cx.strokeStyle = 'rgba(90,230,240,0.25)'; cx.beginPath(); cx.arc(a.x, a.y, 9+pulse*2, 0, Math.PI*2); cx.stroke(); } }
+    });
+    (LV.crates || []).forEach(c => {    // magnetic crate (code-drawn until art exists)
+      cx.fillStyle = '#3a4452'; cx.fillRect(c.x|0, c.y|0, c.w, c.h); cx.fillStyle = '#1e232b'; cx.fillRect((c.x|0)+2, (c.y|0)+2, c.w-4, c.h-4);
+      cx.fillStyle = '#8a96a6'; for (let i = 4; i < c.w-4; i += 5) cx.fillRect((c.x|0)+i, (c.y|0)+4, 2, c.h-8);
+      cx.fillStyle = '#5ae6f0'; cx.fillRect((c.x|0)+c.w/2-2, (c.y|0)+c.h/2-2, 4, 4);
+    });
+    (LV.parts || []).forEach(o => { if (o.got) return; const y = o.y + Math.sin(gameT/15)*2;   // part pickup: amber chip with glow
+      cx.fillStyle = 'rgba(224,160,64,0.25)'; cx.fillRect(o.x-9, y-9, 18, 18);
+      cx.fillStyle = '#e0a040'; cx.fillRect(o.x-5, y-5, 10, 10); cx.fillStyle = '#8a5a20'; cx.fillRect(o.x-3, y-3, 6, 6);
+      cx.fillStyle = '#c9d6e3'; cx.fillRect(o.x-1, y-1, 2, 2); });
+    (LV.frags || []).forEach(f => { if (f.got) return; const y = f.y + Math.sin(gameT/12 + f.x)*2;   // memory fragment: cyan shard
+      cx.fillStyle = `rgba(90,230,240,${0.15+0.15*pulse})`; cx.beginPath(); cx.arc(f.x, y, 8, 0, Math.PI*2); cx.fill();
+      cx.fillStyle = '#5ae6f0'; cx.beginPath(); cx.moveTo(f.x, y-5); cx.lineTo(f.x+3, y); cx.lineTo(f.x, y+5); cx.lineTo(f.x-3, y); cx.fill(); });
+    if (box.mag){   // beam from Chip's arm to the target: cyan = pull, amber = push
+      const hx = box.x + box.w/2 + box.facing*6, hy = box.y + 14;
+      cx.strokeStyle = box.mag.push ? '#e0a040' : '#5ae6f0'; cx.globalAlpha = 0.6 + 0.4*pulse; cx.beginPath(); cx.moveTo(hx, hy);
+      const mx = (hx + box.mag.x)/2 + Math.sin(gameT/2)*3, my = (hy + box.mag.y)/2 + Math.cos(gameT/2)*3;
+      cx.quadraticCurveTo(mx, my, box.mag.x, box.mag.y); cx.stroke(); cx.globalAlpha = 1;
+    }
+  }
+  function drawHud(){
+    if (box.abil.servo){   // energy bar
+      const x = EC.W - 74, y = 6, flash = emptyFlash && (gameT>>2)&1;
+      cx.fillStyle = '#1e232b'; cx.fillRect(x, y, 68, 6); cx.fillStyle = flash ? '#b03030' : box.energy < 34 ? '#8a5a20' : '#5ae6f0';
+      cx.fillRect(x+1, y+1, Math.round(66*box.energy/EC.EN_MAX), 4); txt('EN', x-12, y+6, '#6f8fb0');
+    }
+    const fr = LV.frags || [];
+    if (fr.length) txt('◆ ' + fr.filter(f => f.got).length + '/' + fr.length, EC.W - 74, 22, '#5ae6f0');
+    const tg = EC.shardTarget(box, LV);
+    if (tg && (tg.y - camY < 8 || tg.y - camY > EC.H - 8)){   // Shard Sense: arrow at the screen edge toward an off-screen fragment
+      const ccx = box.x + box.w/2, ccy = box.y + box.h/2 - camY, ang = Math.atan2(tg.y - camY - ccy, tg.x - ccx);
+      const m = 12, k = Math.min((Math.cos(ang) > 0 ? EC.W - m - ccx : ccx - m) / Math.max(1e-6, Math.abs(Math.cos(ang))),
+                                 (Math.sin(ang) > 0 ? EC.H - m - ccy : ccy - m) / Math.max(1e-6, Math.abs(Math.sin(ang))));
+      const ax = ccx + Math.cos(ang)*k, ay = ccy + Math.sin(ang)*k;
+      cx.save(); cx.translate(ax, ay); cx.rotate(ang); cx.fillStyle = '#e0a040'; cx.globalAlpha = 0.6 + 0.3*Math.sin(gameT/6);
+      cx.beginPath(); cx.moveTo(5, 0); cx.lineTo(-3, -4); cx.lineTo(-3, 4); cx.fill(); cx.restore(); cx.globalAlpha = 1;
+    }
+    if (bark){   // part pickup: system line + bark (D7: short barks in play)
+      cx.fillStyle = 'rgba(0,0,0,0.6)'; cx.fillRect(0, EC.H-44, EC.W, 32);
+      txt(bark.sys, EC.W/2, EC.H-31, '#e0a040', 8, 'center'); if (bark.line) txt('"' + bark.line + '"', EC.W/2, EC.H-18, '#c9d6e3', 8, 'center');
+    }
+  }
   function drawProps(){
     if (!LV.props) return;
     EC.STREET.forEach(o => prop(o.k, o.i, o.x));
@@ -331,14 +394,15 @@
     if (dir.scene !== 'game') return drawScene();
     cx.fillStyle = '#0d1626'; cx.fillRect(0,0,EC.W,EC.H);
     cx.save(); cx.translate(0, -Math.round(camY));
-    drawTower(); drawProps(); drawChip();
+    drawTower(); drawProps(); drawMagnetWorld(); drawChip();
     if (showBoxes){ cx.strokeStyle = '#ff0'; cx.strokeRect(Math.round(box.x)+.5, Math.round(box.y)+.5, box.w, box.h); }
     cx.restore();
     cx.fillStyle = 'rgba(13,22,38,0.25)'; cx.fillRect(0,0,EC.W,EC.H); // noir grade
     drawRain(1);
     cx.fillStyle = '#6f8fb0'; cx.font = '8px monospace';
     const held = EC.ACTIONS.filter(a => input.down(a)).join(' ');
-    cx.fillText(`steps/s ${sps}  ${held}   ${LV.name}  height ${Math.max(0, Math.round((LV.floor - box.y - box.h)/10))} m   H: boxes  1-3: warp`, 4, 10);
+    cx.fillText(`steps/s ${sps}  ${held}   ${LV.name}  height ${Math.max(0, Math.round((LV.floor - box.y - box.h)/10))} m   H: boxes  1-3/0: warp  F1/F2: abilities`, 4, 10);
+    drawHud();
     if (card > 0) drawCard();
     if (paused){ cx.fillStyle = '#c9d6e3'; cx.fillText('PAUSED', EC.W/2-14, EC.H/2); }
   }

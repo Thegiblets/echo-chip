@@ -47,13 +47,18 @@
   const JUMP_CUT = 0.45;                     // releasing jump while rising keeps this much speed
   const COYOTE = 6, BUFFER = 6;              // steps
   const CLIMB_SPEED = 80;                   // px/s on ladders
-  const MAX_FALL = 600;                      // px/s, < 14 px per step: no tunnelling through 1 px platforms (swept test)
+  const MAX_FALL = 600;
+  // Servo Arm + energy (Phase 2; tuning from the old build's P)
+  const MAG_RANGE = 170, MAG_STR = 4200, MAG_PUSH = 0.85, MAG_DAMP = 0.985, MAG_MAX = 430, MAG_GRAV = 0.35;
+  const EN_MAX = 100, EN_DRAIN = 26, EN_REGEN = 13, EN_DELAY = 0.6;
+  const EXT_AIR = 0.985, EXT_GROUND = 0.8;   // magnet momentum decay per step                      // px/s, < 14 px per step: no tunnelling through 1 px platforms (swept test)
   // Hitbox sized to the Chip sprite body (~32 px tall incl. antenna; scarf excluded).
   const CHIP_W = 14, CHIP_H = 30;
   function createBox(level) {
     const f = level ? (level.start && level.start.y || level.floor) : FLOOR_Y, x = level && level.start ? level.start.x : 40;
     return { x, y: f - CHIP_H, w: CHIP_W, h: CHIP_H, vx: 0, vy: 0, onGround: true, facing: 1,
-      coyote: 0, buffer: 0, jumps: 0, djump: false, climb: null };
+      coyote: 0, buffer: 0, jumps: 0, djump: false, climb: null,
+      ext: 0, energy: EN_MAX, regenT: 0, mag: null, abil: { shard: false, servo: false } };
   }
   function overlaps(a, r) { return a.x < r.x + r.w && a.x + a.w > r.x && a.y < r.y + r.h && a.y + a.h > r.y; }
   // solids: [{x,y,w,h}] block on all sides. level: {floor, w, plats: [{x,y,w}]} one-way platforms.
@@ -64,7 +69,7 @@
     // ---- ladders: up/down to grab, jump to let go ----
     const feet = b.y + b.h, near = ladders.find(l => b.x + b.w > l.x && b.x < l.x + l.w && feet > l.y0 - 1 && b.y < l.y1);
     if (!b.climb && near && ((input.down('up') && feet > near.y0 + 1) || (input.down('down') && feet < near.y1 - 2))) {
-      b.climb = near; b.x = near.x + near.w / 2 - b.w / 2; b.vx = 0; b.vy = 0; b.jumps = 0;
+      b.climb = near; b.x = near.x + near.w / 2 - b.w / 2; b.vx = 0; b.vy = 0; b.jumps = 0; b.mag = null; b.ext = 0;
       if (feet <= near.y0 + 1) b.y += 2;   // stepping down from the top
     }
     if (b.climb) {
@@ -77,7 +82,8 @@
       if (dir && b.climb && b.vy === 0) { b.climb = null; b.vx = dir * RUN_SPEED; b.facing = dir; } // step sideways off
       b.coyote = 0; return;
     }
-    b.vx = dir * RUN_SPEED;
+    stepMagnet(b, input, level);
+    b.vx = dir * RUN_SPEED + b.ext;
     if (dir) b.facing = dir;
     // jump: buffered press, coyote time, one double jump in the air
     b.djump = false;
@@ -87,10 +93,10 @@
       if (b.onGround || b.coyote > 0) { b.vy = JUMP_VEL; b.jumps = 1; b.buffer = 0; b.coyote = 0; b.onGround = false; }
       else if (b.jumps < 2 && jumpPress) { b.vy = DJUMP_VEL; b.jumps = 2; b.buffer = 0; b.djump = true; }
     }
-    if (!input.down('jump') && !input.down('up') && b.vy < 0 && b.jumps === 1 && !b.cut) { b.vy *= JUMP_CUT; b.cut = true; }
-    b.vy = Math.min(b.vy + GRAVITY * STEP, MAX_FALL);
-    b.x = Math.min(Math.max(b.x + b.vx * STEP, 0), ww - b.w);
-    for (const r of solids) if (overlaps(b, r)) b.x = b.vx > 0 ? r.x - b.w : b.vx < 0 ? r.x + r.w : (b.x + b.w / 2 < r.x + r.w / 2 ? r.x - b.w : r.x + r.w);
+    if (!input.down('jump') && !input.down('up') && b.vy < 0 && b.jumps === 1 && !b.cut && !b.mag) { b.vy *= JUMP_CUT; b.cut = true; }
+    b.vy = Math.min(b.vy + GRAVITY * (b.mag && b.mag.kind === 'anchor' ? MAG_GRAV : 1) * STEP, MAX_FALL);
+    const nx = b.x + b.vx * STEP; b.x = Math.min(Math.max(nx, 0), ww - b.w); if (b.x !== nx) b.ext = 0;
+    for (const r of solids) if (overlaps(b, r)) b.ext = 0, b.x = b.vx > 0 ? r.x - b.w : b.vx < 0 ? r.x + r.w : (b.x + b.w / 2 < r.x + r.w / 2 ? r.x - b.w : r.x + r.w);
     const prevBottom = b.y + b.h, wasGround = b.onGround;
     b.y += b.vy * STEP; b.onGround = false;
     for (const r of solids) if (overlaps(b, r)) {
@@ -101,10 +107,78 @@
       if (b.x + b.w > p.x && b.x < p.x + p.w && prevBottom <= p.y + 0.01 && b.y + b.h >= p.y) { b.y = p.y - b.h; b.vy = 0; b.onGround = true; }
     }
     if (b.y + b.h >= floor) { b.y = floor - b.h; b.vy = 0; b.onGround = true; }
+    if (b.onGround) b.ext *= EXT_GROUND; else if (!b.mag) b.ext *= EXT_AIR;
+    if (Math.abs(b.ext) < 1) b.ext = 0;
     if (b.onGround) { b.jumps = 0; b.cut = false; b.coyote = COYOTE; }
     else if (wasGround && b.jumps === 0) b.coyote = COYOTE;   // 6 airborne steps can still ground-jump
     else if (b.coyote > 0) b.coyote--;
   }
+  // ---- Servo Arm: pull/push toward the nearest anchor, or move the nearest crate (spec phase-2) ----
+  function stepMagnet(b, input, level) {
+    b.mag = null;
+    const want = b.abil && b.abil.servo && (input.down('pull') || input.down('push'));
+    if (want && b.energy > 0.5 && level) {
+      const cx = b.x + b.w / 2, cy = b.y + b.h / 2, push = input.down('push') && !input.down('pull');
+      let a = null, ad = MAG_RANGE, c = null, cd = MAG_RANGE;
+      for (const an of level.anchors || []) { const d = Math.hypot(an.x - cx, an.y - cy); if (d < ad) { ad = d; a = an; } }
+      for (const cr of level.crates || []) { const d = Math.hypot(cr.x + cr.w / 2 - cx, cr.y + cr.h / 2 - cy); if (d < cd) { cd = d; c = cr; } }
+      const sign = push ? -MAG_PUSH : 1;
+      if (a && ad <= cd) {
+        const dx = a.x - cx, dy = a.y - cy, d = Math.max(12, ad), f = MAG_STR * (0.55 + 0.45 * d / MAG_RANGE) * sign;
+        b.ext += dx / d * f * STEP; b.vy += dy / d * f * STEP;
+        b.ext *= MAG_DAMP; b.vy *= MAG_DAMP;
+        const sp = Math.hypot(b.ext, b.vy); if (sp > MAG_MAX) { b.ext *= MAG_MAX / sp; b.vy *= MAG_MAX / sp; }
+        if (b.vy < 0) b.onGround = false;
+        b.cut = true;   // releasing the pull must not trigger the jump cut
+        b.mag = { kind: 'anchor', x: a.x, y: a.y, push };
+      } else if (c) {
+        const dx = cx - (c.x + c.w / 2), dy = cy - (c.y + c.h / 2), d = Math.max(12, cd), f = MAG_STR * 0.5 * (0.55 + 0.45 * d / MAG_RANGE) * sign;
+        c.vx += dx / d * f * STEP; c.vy += dy / d * f * STEP * 0.6; c.vx *= MAG_DAMP; c.vy *= MAG_DAMP;
+        b.mag = { kind: 'crate', x: c.x + c.w / 2, y: c.y + c.h / 2, push, crate: c };
+      }
+    }
+    if (b.mag) { b.energy = Math.max(0, b.energy - EN_DRAIN * STEP); b.regenT = EN_DELAY; }
+    else if (b.regenT > 0) b.regenT = Math.max(0, b.regenT - STEP);
+    else b.energy = Math.min(EN_MAX, b.energy + EN_REGEN * STEP);
+  }
+  // ---- Crates: gravity, friction, collide with static solids, platforms and floor ----
+  function stepCrates(level, solids) {
+    for (const c of level.crates || []) {
+      c.vy = Math.max(-MAX_FALL, Math.min(c.vy + GRAVITY * STEP, MAX_FALL)); c.vx *= 0.94;
+      c.x = Math.min(Math.max(c.x + c.vx * STEP, 0), level.w - c.w);
+      for (const r of solids) if (r !== c && overlaps(c, r)) { c.x = c.vx > 0 ? r.x - c.w : r.x + r.w; c.vx = 0; }
+      const prev = c.y + c.h; c.y += c.vy * STEP;
+      for (const r of solids) if (r !== c && overlaps(c, r)) { if (c.vy > 0) c.y = r.y - c.h; else c.y = r.y + r.h; c.vy = 0; }
+      if (c.vy >= 0) for (const p of level.plats || []) if (c.x + c.w > p.x && c.x < p.x + p.w && prev <= p.y + 0.01 && c.y + c.h >= p.y) { c.y = p.y - c.h; c.vy = 0; }
+      if (c.y + c.h >= level.floor) { c.y = level.floor - c.h; c.vy = 0; }
+    }
+  }
+  // ---- Pickups: parts grant abilities, fragments count. Returns events. ----
+  const PICK = 10;   // pickup half-size
+  function collect(b, level) {
+    const ev = [], hit = o => !o.got && b.x < o.x + PICK && b.x + b.w > o.x - PICK && b.y < o.y + PICK && b.y + b.h > o.y - PICK;
+    for (const o of level.parts || []) if (hit(o)) { o.got = true; b.abil[o.kind] = true; ev.push({ type: 'part', kind: o.kind }); }
+    for (const o of level.frags || []) if (hit(o)) { o.got = true; ev.push({ type: 'frag' }); }
+    return ev;
+  }
+  const PART_TEXT = { servo: { sys: 'SERVO ARM ONLINE', bark: 'This hand. I remember it.' }, shard: { sys: 'SHARD SENSE ONLINE' } };
+  // Shard Sense: nearest uncollected fragment (null if none, or no Shard Sense).
+  function shardTarget(b, level) {
+    if (!b.abil.shard) return null;
+    let best = null, bd = Infinity; const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    for (const f of level.frags || []) if (!f.got) { const d = Math.hypot(f.x - cx, f.y - cy); if (d < bd) { bd = d; best = f; } }
+    return best;
+  }
+  // Fresh runtime copy of a level (pickups/crates are mutable).
+  function instLevel(L) {
+    const c = Object.assign({}, L);
+    c.parts = (L.parts || []).map(o => Object.assign({}, o, { got: false }));
+    c.frags = (L.frags || []).map(o => Object.assign({}, o, { got: false }));
+    c.crates = (L.crates || []).map(o => ({ x: o.x, y: o.y, w: 24, h: 24, vx: 0, vy: 0, sx: o.x, sy: o.y }));
+    return c;
+  }
+  // Put crates back where the level placed them (on death/respawn — no softlocks).
+  function resetCrates(level) { for (const c of level.crates || []) { c.x = c.sx; c.y = c.sy; c.vx = 0; c.vy = 0; } }
   // ---- Vertical camera: deadzone in the middle band, looks up more than down, clamped to level ----
   const CAM_TOP = 110, CAM_BOT = 190;     // Chip's screen-space y (centre) stays in [CAM_TOP, CAM_BOT]
   function stepCamera(camY, b, level) {
@@ -123,7 +197,11 @@
     { x: 70, y: 579, w: 98 },    { x: 383, y: 579, w: 107 }, { x: 383, y: 490, w: 107 },
     { x: 260, y: 450, w: 70, beam: 1 }, { x: 103, y: 406, w: 130 },  { x: 215, y: 322, w: 191 }, { x: 107, y: 238, w: 192 },
     { x: 112, y: 131, w: 112, goal: 1 },                                              // top of the scaffold
-  ] };
+  ],
+  parts: [{ kind: 'shard', x: 418, y: 1232 }, { kind: 'servo', x: 300, y: 652 }],
+  frags: [{ x: 440, y: 1000 }, { x: 110, y: 566 }, { x: 160, y: 225 }],
+  anchors: [{ x: 470, y: 330 }],
+  };
   // ---- Level 2: Foundry Graves (assets/src/foundry-2.jpg). Floor is molten metal (hazard). ----
   const FOUNDRY = { name: 'FOUNDRY GRAVES', bg: 'foundry', beam: 'rust', hazard: 'LAVA', w: 560, h: 1680, floor: 1640,
     start: { x: 60, y: 1372 }, plats: [
@@ -150,6 +228,10 @@
     { x: 505, w: 20, y0: 747, y1: 830 }, { x: 37, w: 20, y0: 605, y1: 700 }, { x: 505, w: 18, y0: 465, y1: 560 },
     { x: 37, w: 18, y0: 310, y1: 400 },
   ] };
+  // ---- Test room (debug key 0): goal ledge 180 px up — out of double-jump reach, anchor above it ----
+  const TESTROOM = { name: 'TEST ROOM', bg: null, beam: 'steel', w: 560, h: 300, floor: 280, start: { x: 40 },
+    plats: [{ x: 400, y: 100, w: 100, goal: 1, beam: 1 }], anchors: [{ x: 450, y: 50 }], crates: [{ x: 200, y: 256 }],
+    parts: [{ kind: 'servo', x: 120, y: 268 }], frags: [{ x: 300, y: 250 }, { x: 470, y: 88 }] };
   const LEVELS = [TOWER, FOUNDRY, TOWERS];
   // Standing on the goal platform?
   function atGoal(b, level) {
@@ -238,7 +320,7 @@
   function chipFrame(b, input, anims, t) {
     let name = 'idle', f;
     if (b.climb) { const a = anims.jump; return { name: 'climb', index: a.start + (b.vy ? Math.floor(t / 8) % 2 : 1) }; } // placeholder until a climb sheet exists
-    if (input.down('pull') || input.down('push')) name = 'magnet';
+    if (b.mag) name = 'magnet';
     else if (input.down('wave')) name = 'wave';
     else if (!b.onGround) { name = 'jump'; f = b.vy < 0 ? 1 : 2; }
     else if (b.vx) name = 'run';
@@ -250,7 +332,8 @@
   function noteHz(n) { return 440 * Math.pow(2, (n - 69) / 12); }
 
   const EC = { W, H, STEP, MAX_STEPS, advance, KEYMAP, ACTIONS, createInput, magnetHalf,
-    GRAVITY, RUN_SPEED, JUMP_VEL, FLOOR_Y, createBox, stepBox, DJUMP_VEL, JUMP_CUT, COYOTE, BUFFER, MAX_FALL, stepCamera, CAM_TOP, CAM_BOT, TOWER, FOUNDRY, TOWERS, LEVELS, atGoal, CLIMB_SPEED, CHIP_W, CHIP_H, overlaps, STREET, buildSolids,
+    GRAVITY, RUN_SPEED, JUMP_VEL, FLOOR_Y, createBox, stepBox, DJUMP_VEL, JUMP_CUT, COYOTE, BUFFER, MAX_FALL, stepCamera, CAM_TOP, CAM_BOT, TOWER, FOUNDRY, TOWERS, LEVELS, TESTROOM, atGoal, stepMagnet, stepCrates, resetCrates, collect, shardTarget, instLevel, PART_TEXT,
+    MAG_RANGE, MAG_STR, EN_MAX, EN_DRAIN, EN_REGEN, EN_DELAY, CLIMB_SPEED, CHIP_W, CHIP_H, overlaps, STREET, buildSolids,
     BOOT_LINES, BOOT_RESULT, OPENING, SCENE_LEN, LINE_STEPS, createDirector, stepDirector, bootView, loadProgress, openingView, noteHz, chipFrame, lineLen, VID_STEPS, IMPACT_AT };
   if (typeof module !== 'undefined' && module.exports) module.exports = EC;
   else root.EC = EC;

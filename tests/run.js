@@ -138,8 +138,9 @@ t('chipFrame: jump rising = air frame, falling = land frame', () => {
   b.vy = 100; eq(EC.chipFrame(b, fakeIn([]), CHIP.anims, 0).index, CHIP.anims.jump.start + 2);
 });
 t('chipFrame: magnet beats wave beats movement', () => {
-  const b = EC.createBox(); b.vx = 120;
+  const b = EC.createBox(); b.vx = 120; b.mag = { kind: 'anchor' };
   eq(EC.chipFrame(b, fakeIn(['pull','wave']), CHIP.anims, 0).name, 'magnet');
+  b.mag = null; eq(EC.chipFrame(b, fakeIn(['pull']), CHIP.anims, 0).name, 'run', 'no magnet pose without a target');
   eq(EC.chipFrame(b, fakeIn(['wave']), CHIP.anims, 0).name, 'wave');
 });
 t('chipFrame: idle loops through its frames', () => {
@@ -318,6 +319,93 @@ function reachable(L) {
 EC.LEVELS.forEach(L => t('level ' + L.name + ': goal reachable from start', () => { eq(reachable(L), true); }));
 t('levels: every level has one goal, a background and a name', () => {
   EC.LEVELS.forEach(L => { eq(L.plats.filter(p => p.goal).length, 1, L.name); if (!L.bg || !L.name) throw new Error('missing bg/name'); });
+});
+// ---- Phase 2: Servo Arm, energy, crates, pickups, test room ----
+function servoBox(L) { const b = EC.createBox(L); b.abil.servo = true; return b; }
+const OPEN = { w: 560, h: 600, floor: 580, plats: [], anchors: [{ x: 300, y: 450 }] };
+function steps(n, b, held, L, solids) { const i = EC.createInput(); held.forEach(a => i.press(a)); for (let k = 0; k < n; k++) { if (L.crates) EC.stepCrates(L, solids || []); EC.stepBox(b, i, (solids || []).concat(L.crates || []), L); i.endStep(); } }
+t('energy: 1 s magnetised drains to 74', () => {
+  const b = servoBox(OPEN); b.x = 250; steps(60, b, ['pull'], OPEN); near(b.energy, 74, 0.5);
+});
+t('energy: regen waits 0.6 s, then 13/s', () => {
+  const b = servoBox(OPEN); b.x = 250; steps(60, b, ['pull'], OPEN); const e = b.energy;
+  steps(36, b, [], OPEN); near(b.energy, e, 0.01, 'no regen during delay');
+  steps(60, b, [], OPEN); near(b.energy, e + 13, 0.5);
+});
+t('energy: empty stops the magnet', () => {
+  const b = servoBox(OPEN); b.x = 250; b.energy = 0.4; steps(1, b, ['pull'], OPEN); eq(b.mag, null);
+});
+t('servo: pull moves Chip toward the anchor, push away', () => {
+  const a = EC.createBox(OPEN); a.abil.servo = true; a.x = 200; steps(20, a, ['pull'], OPEN);
+  const d0 = Math.hypot(300 - 207, 450 - (OPEN.floor - 15)), d1 = Math.hypot(300 - (a.x + 7), 450 - (a.y + 15));
+  if (!(d1 < d0 - 10)) throw new Error('pull did not close distance ' + d0 + ' -> ' + d1);
+  const b = servoBox(OPEN); b.x = 240; steps(20, b, ['push'], OPEN);
+  if (!(b.x < 240 - 5)) throw new Error('push did not move away, x=' + b.x);
+});
+t('servo: out of range does nothing; no Servo Arm does nothing', () => {
+  const far = servoBox(OPEN); far.x = 20; steps(10, far, ['pull'], OPEN); eq(far.mag, null); eq(far.energy, EC.EN_MAX);
+  const no = EC.createBox(OPEN); no.x = 250; steps(10, no, ['pull'], OPEN); eq(no.mag, null); eq(no.x, 250);
+});
+t('crate: pulled toward Chip, and Chip can stand on it', () => {
+  const L = EC.instLevel({ w: 560, h: 300, floor: 280, plats: [], crates: [{ x: 200, y: 256 }] });
+  const b = servoBox(L); b.x = 60; steps(40, b, ['pull'], L);
+  if (!(L.crates[0].x < 200 - 20)) throw new Error('crate did not move, x=' + L.crates[0].x);
+  const c = L.crates[0]; c.vx = 0; const s2 = EC.createBox(L); s2.x = c.x + 5; s2.y = c.y - 60; s2.onGround = false;
+  steps(60, s2, [], L); eq(s2.y, c.y - s2.h, 'standing on crate');
+});
+t('pickups: part grants ability once, fragment counts once', () => {
+  const L = EC.instLevel(EC.TESTROOM), b = EC.createBox(L);
+  b.x = 113; let ev = EC.collect(b, L); eq(ev.length, 1); eq(ev[0].kind, 'servo'); eq(b.abil.servo, true);
+  eq(EC.collect(b, L).length, 0, 'second touch');
+  b.x = 293; ev = EC.collect(b, L); eq(ev[0].type, 'frag'); eq(L.frags[0].got, true);
+});
+t('shard sense: points at the nearest uncollected fragment', () => {
+  const L = EC.instLevel(EC.TESTROOM), b = EC.createBox(L);
+  eq(EC.shardTarget(b, L), null, 'no ability');
+  b.abil.shard = true; eq(EC.shardTarget(b, L), L.frags[0]);
+  L.frags[0].got = true; eq(EC.shardTarget(b, L), L.frags[1]);
+  L.frags[1].got = true; eq(EC.shardTarget(b, L), null);
+});
+// Scripted run: walk right, jump under the anchor, hold pull until above the ledge, release and land.
+function testRoomRun(servo) {
+  const L = EC.instLevel(EC.TESTROOM), b = EC.createBox(L), i = EC.createInput(), g = L.plats[0];
+  b.abil.servo = servo;
+  for (let k = 0; k < 600; k++) {
+    i.releaseAll();
+    if (b.x < 420) i.press('right');
+    if ((b.x > 380 || (b.x > 160 && b.x < 230)) && k % 40 < 15) i.press('jump');   // hold for full height
+    if (b.x > 380 && b.y + b.h > g.y - 4) i.press('pull');     // pull until feet clear the ledge
+    EC.stepCrates(L, []); EC.stepBox(b, i, L.crates, L); i.endStep();
+    if (EC.atGoal(b, L)) return true;
+  }
+  return false;
+}
+t('critique 04: grabbing a ladder clears the magnet', () => {
+  const L = { w: 560, h: 600, floor: 580, plats: [], anchors: [{ x: 110, y: 450 }], ladders: [{ x: 100, w: 20, y0: 450, y1: 580 }] };
+  const b = servoBox(L); b.x = 103; steps(5, b, ['pull'], L); const i = EC.createInput(); i.press('up'); EC.stepBox(b, i, [], L);
+  eq(b.mag, null); eq(b.ext, 0); if (!b.climb) throw new Error('not climbing');
+});
+t('critique 04: releasing a pull mid-air keeps upward speed (no jump cut)', () => {
+  const b = servoBox(OPEN); b.x = 286; const i = EC.createInput();
+  i.press('jump'); EC.stepBox(b, i, [], OPEN); i.endStep(); i.release('jump'); i.press('pull');
+  for (let k = 0; k < 6; k++) { EC.stepBox(b, i, [], OPEN); i.endStep(); }
+  i.release('pull'); const vy = b.vy; EC.stepBox(b, i, [], OPEN);
+  if (b.vy > vy + EC.GRAVITY / 60 + 1) throw new Error('cut applied: ' + vy + ' -> ' + b.vy);   // only one step of gravity allowed
+});
+t('critique 04: a crate cannot be pulled up against gravity (no crate elevator)', () => {
+  const L = EC.instLevel({ w: 560, h: 600, floor: 580, plats: [], crates: [{ x: 200, y: 556 }] });
+  const b = servoBox(L); b.x = 205; b.y = 420; b.onGround = false; const i = EC.createInput(); i.press('pull');
+  for (let k = 0; k < 30; k++) { b.y = 420; b.vy = 0; EC.stepMagnet(b, i, L); EC.stepCrates(L, []); i.endStep(); }
+  eq(L.crates[0].y, 556, 'crate stays on the floor');
+});
+t('critique 04: resetCrates puts crates back', () => {
+  const L = EC.instLevel(EC.TESTROOM); L.crates[0].x = 400; L.crates[0].vx = 50; EC.resetCrates(L);
+  eq(L.crates[0].x, 200); eq(L.crates[0].vx, 0);
+});
+t('test room: scripted run WITH Servo Arm reaches the goal', () => { eq(testRoomRun(true), true); });
+t('test room: same script WITHOUT Servo Arm fails', () => { eq(testRoomRun(false), false); });
+t('test room: goal unreachable by jumping (reachability graph)', () => {
+  eq(reachable(Object.assign({}, EC.TESTROOM, { plats: EC.TESTROOM.plats })), false);
 });
 t('noteHz: A4 = 440, A5 = 880', () => { near(EC.noteHz(69), 440, 1e-9); near(EC.noteHz(81), 880, 1e-9); });
 

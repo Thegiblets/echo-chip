@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### 2026-12-20 — Phase 2: Servo Arm, energy, crates, pickups, Shard Sense (spec: `docs/specs/phase-2.md`)
+- Servo Arm: C pull / X push to the nearest anchor (170 px) or crate; momentum carries; beam drawn cyan/amber. Tuning from the old build's `P`.
+- Energy (D6): 100 max, 26/s drain, 13/s regen after 0.6 s; HUD bar flashes when empty.
+- Crates: magnetic, solid, standable; reset on respawn. Part pickups grant abilities with a system line + bark; fragments refill energy; Shard Sense arrow at the screen edge.
+- Scar: Shard Sense + Servo Arm pickups, 3 fragments, 1 anchor. Test room (key 0): goal 180 px up — scripted run wins with the Servo Arm, fails without; reachability graph agrees.
+- Gemini critique 04: accepted 6 (jump cut after magnet, crate damping/cap, ladder clears magnet, edge arrow, crate reset, ground friction); rejected crate elevator (pull ≤ 1260 px/s² < gravity 1400 — test added) and deferred "Scar bypasses the Servo Arm" to Phase 5 level design.
+- Debug: F1/F2 toggle abilities. Tests: 78 passing. Pending: manual feel check (keyboard + touch).
+
 ### 2026-12-20 — Slimmer download
 - Opening GIFs → MP4 (10.8 MB → 0.65 MB); all four opening clips now play as `<video>` panels (`EC_VIDEOS`). GIF code removed.
 - Source art moved out of the published repo to `../echo-chip-raw/src` (plus original GIFs/videos in `../echo-chip-raw/`); `tools/slice_props.py` reads from there (or `$EC_RAW`).
