@@ -8,6 +8,7 @@ You are co-building **Echo Chip**, a noir 2D magnet platformer, with James. Gemi
 3. `DECISIONS.md` — settled calls (D1…). Don't relitigate them; propose a new D-number to change one.
 4. `docs/specs/phase-N.md` for the current phase.
 Story/lore reference: `README.md`, `lore/` (start at `lore/INDEX.md`) — preserve their characters, lines, and endings; don't rewrite text unless asked.
+Canon lives in `lore/BIBLE.md` (rulings R1…). New story claims go in a DCR in `lore/dcr/` and stay PROPOSED until James ships them.
 
 ## Workflow per phase
 spec (`docs/specs/phase-N.md`) → tests (`tests/run.js`) → code → `node tests/run.js` → validate (manual check + Gemini critique) → `CHANGELOG.md` entry.

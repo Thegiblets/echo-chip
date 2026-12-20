@@ -42,17 +42,18 @@ Lore at organic moments: thoughts, beacon memories, Voss logs, chapter cards.
 ## Phase 5 — Level 1: The Scar
 Climb out of the crater up the ruined building. Intro ejection, level around Core → Shard Sense → Servo Arm, 3 fragments, gate, transition card, text layer (D7).
 **Done when:** a fresh tester finishes in under 10 min without help; all Ch1 lines appear.
+**Status:** built (041c411); manual tester gate pending. Next: Husk Prime mini boss on the shared boss system (D26, R6).
 
 ## Phase 6 — Level 2: Foundry Graves
 Burning factory where A-17 was built; climb furnaces, conveyor lifts and the smokestack. Gyro Spine (wall grip) for the stack shafts. Foundry fragments from STORY_ARC.
-**Done when:** same tester criteria; wall grip required at least once.
+**Done when:** same tester criteria; wall grip required at least once; Crane Crawler enemy + mini boss beaten (R6).
 
 ## Phase 7 — Level 3: Ascent Towers
 Cables, girders and wind above the clouds. Capacitor Lattice (full wave). Deeps side shaft with Fragment 1 "The Order".
-**Done when:** same tester criteria; every ability so far required at least once.
+**Done when:** same tester criteria; every ability so far required at least once; Coil Stalker mini boss beaten (R6).
 
 ## Phase 7.5 — Level 4: Sky Lab + endings
-Short interior climb, Crown Antenna overload, Voss confrontation, enacted choice (D10), three endings, stingers, final stats.
+Short interior climb, Crown Antenna picked up at the threshold (R5), Crane Mech big boss (R1), Voss confrontation, enacted choice (D10) with ~1 s hold to commit (R7), three endings (canon images, R2; no gating, R8), stingers, final stats. All 9 fragments unlock the post-credits PROJECT ECHO — PHASE 2 (R8).
 **Done when:** each ending reachable and verified via debug warp; credits show time + deaths.
 
 ## Phase 8 — Release
@@ -60,4 +61,4 @@ Mobile pass, remappable keys, reduced flash/shake toggle, LICENSE, playtest.
 **Done when:** touch targets ≥ 44 CSS px; full run on Chrome, Firefox, Safari/iOS with no console errors.
 
 ## Later
-Fabricator Node, Aegis Shell, more Deeps.
+Fabricator Node, Aegis Shell, more Deeps, Bell Diver (deferred, R6).
