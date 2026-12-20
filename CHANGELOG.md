@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### 2026-12-20 — Animated Scar background + shard art
+- James's 10 s Scar animation aligned to the existing level art by image correlation (scale 1.33, crop 421×1263 @ 72,14), re-encoded 560×1680 with a 1 s crossfade seamless loop → `assets/scar-bg.mp4` (0.9 MB). All 20 platform traces still line up; static art stays as fallback. Played off-screen and drawn into the level each frame.
+- Memory fragment now uses James's shard (`assets/fragment.png`, 24×24, additive blend + pulse). Sources in `../echo-chip-raw/src/`.
+
 ### 2026-12-20 — Phase 3: husks, wave, checkpoints, ghost, save (spec: `docs/specs/phase-3.md`)
 - Husks: platform patrol + charge on sight, 18×14 inset hitbox (D5), one-hit kill; Servo push shoves them.
 - Wave (Z): 34 energy, 1.2 s cooldown, weak 60 px / full 105 px (Capacitor Lattice); stuns 1.5 s, breaks cracked blocks, refunds 12 per fresh hit capped at 34 (D6).

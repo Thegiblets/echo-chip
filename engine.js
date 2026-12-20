@@ -323,7 +323,7 @@
   }
   // ---- Level: Ch1 tower (background = assets/props/building.png from assets/src/tower-1.jpg, 560x1680) ----
   // plats hand-traced to ledges/balconies/fire escape in the art; floors are ~87 px apart (needs the double jump).
-  const TOWER = { name: 'THE SCAR', bg: 'building', beam: 'rust', props: 1, w: 560, h: 1680, floor: 1552, start: { x: 20 }, plats: [
+  const TOWER = { name: 'THE SCAR', bg: 'building', bgVid: 'scar', beam: 'rust', props: 1, w: 560, h: 1680, floor: 1552, start: { x: 20 }, plats: [
     { x: 117, y: 1482, w: 93 },  { x: 358, y: 1460, w: 112 },                       // shop awning, street scaffold
     { x: 375, y: 1415, w: 85 },  { x: 375, y: 1330, w: 85 }, { x: 375, y: 1245, w: 85 }, // fire escape
     { x: 205, y: 1185, w: 129 }, { x: 70, y: 1101, w: 154 },

@@ -87,6 +87,16 @@
     vidKey = k; if (!k) return;
     const v = vids[k]; v.currentTime = 0; v.style.display = 'block'; const p = v.play(); if (p) p.catch(() => {});
   }
+  // Level background videos: decoded off-screen, drawn into the level each frame (scrolls with the camera).
+  const LVIDS = {}, lvidOk = {};
+  Object.entries(window.EC_LEVEL_VIDEOS || {}).forEach(([k, src]) => {
+    const v = document.createElement('video'); v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto'; v.src = src;
+    v.style.cssText = 'position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
+    v.addEventListener('canplay', () => { lvidOk[k] = true; }, {once: true}); document.body.appendChild(v); LVIDS[k] = v; v.load();
+  });
+  function levelVideo(k){   // play only the current level's video
+    Object.entries(LVIDS).forEach(([n, v]) => { if (n === k){ if (v.paused) v.play().catch(() => {}); } else if (!v.paused) v.pause(); });
+  }
   document.addEventListener('visibilitychange', () => { if (vidKey) document.hidden ? vids[vidKey].pause() : vids[vidKey].play().catch(() => {}); });
 
   // ---- Audio: procedural chiptune (D3) ----
@@ -305,7 +315,7 @@
     const abil = opts.abil || (run ? run.abil : undefined), deaths = opts.deaths != null ? opts.deaths : (run ? run.deaths : 0);
     lvIdx = i; ended = false;
     run = EC.createRun(i < 0 ? EC.TESTROOM : EC.LEVELS[i], { abil, deaths, cp: opts.cp, fragsGot: fragsSaved[i] });
-    LV = run.L; box = run.b;
+    LV = run.L; box = run.b; levelVideo(LV.bgVid);
     solids = LV.props ? EC.buildSolids(EC.STREET, PR, LV.floor) : [];
     camY = Math.min(Math.max(box.y - 150, 0), LV.h - EC.H); card = i < 0 || opts.cp >= 0 ? 0 : 150; bark = null;
     save();
@@ -328,8 +338,9 @@
   function prop(k, i, x){ const p = PR[k], im = IMG['prop_'+k]; if (!p || !im) return;
     cx.drawImage(im, i*p.w, 0, p.w, p.h, Math.round(x), LV.floor - p.h + 1, p.w, p.h); }
   function drawTower(){
-    const im = IMG['prop_'+LV.bg];
-    if (im) cx.drawImage(im, 0, 0); else { cx.fillStyle = '#1e232b'; cx.fillRect(0, 0, LV.w, LV.h); }
+    const im = IMG['prop_'+LV.bg], lv = LV.bgVid && lvidOk[LV.bgVid] && LVIDS[LV.bgVid];
+    if (lv && lv.readyState >= 2) cx.drawImage(lv, 0, 0, LV.w, LV.h);
+    else if (im) cx.drawImage(im, 0, 0); else { cx.fillStyle = '#1e232b'; cx.fillRect(0, 0, LV.w, LV.h); }
     cx.fillStyle = 'rgba(13,22,38,0.3)'; cx.fillRect(0, 0, LV.w, LV.h);
     LV.plats.forEach(p => {
       if (p.beam){ // added beam (not in the art): rust girder or steel truss to match the level
@@ -362,6 +373,9 @@
       cx.fillStyle = '#e0a040'; cx.fillRect(o.x-5, y-5, 10, 10); cx.fillStyle = '#8a5a20'; cx.fillRect(o.x-3, y-3, 6, 6);
       cx.fillStyle = '#c9d6e3'; cx.fillRect(o.x-1, y-1, 2, 2); });
     (LV.frags || []).forEach(f => { if (f.got) return; const y = f.y + Math.sin(gameT/12 + f.x)*2;   // memory fragment: cyan shard
+      if (IMG.fragment){   // James's shard art: additive blend drops the black background; glow pulses
+        cx.save(); cx.globalCompositeOperation = 'lighter'; cx.globalAlpha = 0.75 + 0.25*pulse;
+        cx.drawImage(IMG.fragment, Math.round(f.x - 12), Math.round(y - 12)); cx.restore(); return; }
       cx.fillStyle = `rgba(90,230,240,${0.15+0.15*pulse})`; cx.beginPath(); cx.arc(f.x, y, 8, 0, Math.PI*2); cx.fill();
       cx.fillStyle = '#5ae6f0'; cx.beginPath(); cx.moveTo(f.x, y-5); cx.lineTo(f.x+3, y); cx.lineTo(f.x, y+5); cx.lineTo(f.x-3, y); cx.fill(); });
     if (box.mag){   // beam from Chip's arm to the target: cyan = pull, amber = push
