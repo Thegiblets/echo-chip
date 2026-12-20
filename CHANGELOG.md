@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### 2026-12-20 — Pause silences the world
+- Pausing fades the ambience bus out (rain, furnace, wind, thunder, drips) in ~0.1 s and back in on resume; menu blips still play.
+
 ### 2026-12-20 — Options: ANIMATED BG (AUTO / ON / OFF)
 - AUTO: video background when the browser plays it, still image otherwise. ON: every tap or key press retries `play()` (phones only allow video after a gesture). OFF: still image only, video paused (saves battery). Saved in settings (`vid`). Tests: 151 passing.
 

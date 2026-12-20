@@ -203,8 +203,13 @@
   // ---- Phase 4.5: settings + menus (logic in EC.menuRows / stepMenu / tapMenu) ----
   let ST = EC.defaultSettings(); try { ST = EC.parseSettings(localStorage.getItem(EC.SETTINGS_KEY)); } catch (e) {}
   function saveSettings(){ try { localStorage.setItem(EC.SETTINGS_KEY, JSON.stringify(ST)); } catch (e) {} }
+  let ambMuted = false;
+  function muteAmb(on){   // paused: fade the world out (rain, furnace, wind, thunder); menu blips keep playing
+    if (on === ambMuted || !BUS) return; ambMuted = on;
+    BUS.amb.gain.setTargetAtTime(on ? 0 : ST.amb / 10, ac.currentTime, 0.08);
+  }
   function applySettings(){
-    if (BUS){ BUS.music.gain.value = ST.music / 10; BUS.sfx.gain.value = ST.sfx / 10; BUS.amb.gain.value = ST.amb / 10; }
+    if (BUS){ BUS.music.gain.value = ST.music / 10; BUS.sfx.gain.value = ST.sfx / 10; BUS.amb.gain.value = ambMuted ? 0 : ST.amb / 10; }
     if (ST.q) gov.level = 0;
   }
   let menus = [], menuHits = [], menuTap = null, attract = false, titleIdle = 0, pendingLevel = null;
@@ -297,6 +302,7 @@
       sceneSfx(); tapped = false; input.endStep(); return;
     }
     tapped = false;
+    muteAmb(paused || dir.scene !== 'game');
     if (menus.length){ stepMenus(); input.endStep(); return; }
     if (input.pressed('pause')){ paused = true; openMenu('pause'); sfx.ok(); input.endStep(); return; }
     if (input.pressed('restart')){ keepFrags(); loadLevel(lvIdx, { cp: run.cp }); }   // retry from the current checkpoint, keep progress
