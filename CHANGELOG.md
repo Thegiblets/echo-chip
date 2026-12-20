@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### 2026-12-20 — Phase 4.5: Menu system (D22)
+- Spec `docs/specs/phase-4.5-menus.md`; Gemini critique 07 on the plan: accepted tap-to-focus then tap-to-select, restart confirm, menu stack, visible ◀ ▶ value targets, solid cursor after a move, fragments in level select; rejected autoplay/audio-lock worries (power-on gesture already unlocks).
+- Title: PRESS START opens CONTINUE (L/CP info) · NEW GAME (ERASE SAVE? NO/YES) · LEVEL SELECT (reached levels, ◆ counts, `????` locked, SKY LAB "SOON") · OPTIONS · CONTROLS · CREDITS (scroll). 30 s idle plays the opening as an attract demo.
+- Pause (Esc/P/pause button): RESUME · RESTART CHECKPOINT · OPTIONS · CONTROLS · QUIT TO TITLE (confirms default NO).
+- Options: MUSIC / SFX / AMBIENCE 0–10 (separate audio buses), SCANLINES (now in game too), QUALITY AUTO/LOW; saved to `echochip.settings.v1`. Save gains `reached`. Enter = OK. Old "N = new game" key removed.
+- Pure logic `EC.menuRows / createMenu / stepMenu / tapMenu / parseSettings`. Smoke-driven in headless Edge (title → controls → credits → new game → pause → quit): no errors. Tests: 132 passing.
+
 ### 2026-12-20 — Retro touch buttons
 - James's button sheet (`../echo-chip-raw/src/pad-buttons.jpg`) → `tools/slice_pad.py` → `assets/pad/*.png` (up + pressed states; magnet has push-pressed and pull-pressed).
 - Phone pad uses the art: one round D-pad (direction from touch angle via `EC.dpadDirs`, dead centre, diagonals, slide without lifting), amber JUMP, cyan WAVE, split PUSH/PULL, small pause. Pressed art + 2 px sink while held. Falls back to plain buttons if the art doesn't load. Tests: 120 passing.

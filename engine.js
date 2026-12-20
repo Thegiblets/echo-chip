@@ -15,7 +15,7 @@
 
   const KEYMAP = {
     ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
-    Space: 'jump', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
+    Space: 'jump', Enter: 'jump', NumpadEnter: 'jump', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
     KeyC: 'pull', KeyX: 'push', KeyZ: 'wave',
     KeyP: 'pause', Escape: 'pause', KeyR: 'restart',
   };
@@ -306,16 +306,17 @@
   }
   // ---- Save (D15) ----
   const SAVE_KEY = 'echochip.save.v1';
-  function makeSave(levelIdx, run, fragsByLevel) {
+  function makeSave(levelIdx, run, fragsByLevel, prev) {
     const frags = Object.assign({}, fragsByLevel);
     frags[levelIdx] = run.L.frags.map((f, i) => f.got ? i : -1).filter(i => i >= 0);
-    return { v: 1, level: levelIdx, checkpoint: run.cp, abil: Object.assign({}, run.abil), deaths: run.deaths, frags };
+    return { v: 1, level: levelIdx, checkpoint: run.cp, abil: Object.assign({}, run.abil), deaths: run.deaths, frags, reached: Math.max(levelIdx, (prev && prev.reached) || 0) };
   }
   function parseSave(str) {
     try {
       const d = JSON.parse(str);
       if (!d || d.v !== 1 || !Number.isInteger(d.level) || d.level < 0 || d.level >= LEVELS.length) return null;
       if (!Number.isInteger(d.checkpoint) || !Number.isInteger(d.deaths) || !d.abil || !d.frags || typeof d.abil !== 'object' || typeof d.frags !== 'object') return null;
+      if (!Number.isInteger(d.reached) || d.reached < d.level) d.reached = d.level;   // older saves
       return d;
     } catch (e) { return null; }
   }
@@ -546,6 +547,66 @@
     if (ang < -22.5 && ang > -157.5) out.push('up'); if (ang > 22.5 && ang < 157.5) out.push('down');
     return out;
   }
+
+  // ---- Phase 4.5: menus (pure). ctx = { hasSave, save, settings, frags: [[got, total] per level] } ----
+  const SETTINGS_KEY = 'echochip.settings.v1';
+  function defaultSettings() { return { music: 7, sfx: 8, amb: 6, scan: 1, q: 0 }; }
+  function parseSettings(str) {
+    const d = defaultSettings(); let o = null; try { o = JSON.parse(str); } catch (e) {}
+    if (!o || typeof o !== 'object') return d;
+    const lim = { music: 10, sfx: 10, amb: 10, scan: 1, q: 1 };
+    Object.keys(lim).forEach(k => { if (Number.isInteger(o[k])) d[k] = Math.max(0, Math.min(lim[k], o[k])); });
+    return d;
+  }
+  const LEVEL_NAMES = ['THE SCAR', 'FOUNDRY GRAVES', 'ASCENT TOWERS', 'SKY LAB'];
+  const CONFIRM = { erase: 'ERASE SAVE?', quit: 'QUIT TO TITLE?', restart: 'RESTART FROM CHECKPOINT?' };
+  function menuRows(id, ctx) {
+    ctx = ctx || {}; const S = ctx.settings || defaultSettings(), sv = ctx.save;
+    const val = (key, label, max, names) => ({ id: key, label, val: S[key], min: 0, max, names });
+    if (id === 'title') return [
+      ctx.hasSave && sv ? { id: 'continue', label: 'CONTINUE', info: 'L' + (sv.level + 1) + ' CP' + (sv.checkpoint + 1) } : null,
+      { id: 'new', label: 'NEW GAME' }, { id: 'levels', label: 'LEVEL SELECT', disabled: !ctx.hasSave },
+      { id: 'options', label: 'OPTIONS' }, { id: 'controls', label: 'CONTROLS' }, { id: 'credits', label: 'CREDITS' }].filter(Boolean);
+    if (id === 'pause') return [{ id: 'resume', label: 'RESUME' }, { id: 'restart', label: 'RESTART CHECKPOINT' },
+      { id: 'options', label: 'OPTIONS' }, { id: 'controls', label: 'CONTROLS' }, { id: 'quit', label: 'QUIT TO TITLE' }];
+    if (CONFIRM[id]) return [{ id: 'no', label: 'NO' }, { id: 'yes', label: 'YES' }];
+    if (id === 'levels') {
+      const reached = sv ? sv.reached : -1;
+      return LEVEL_NAMES.map((n, i) => { const f = (ctx.frags || [])[i], built = i < LEVELS.length, open = built && i <= reached;
+        return { id: 'level', level: i, label: (i + 1) + ' ' + (open ? n : '????????'), info: !built ? 'SOON' : open && f ? '\u25c6' + f[0] + '/' + f[1] : '', disabled: !open }; })
+        .concat([{ id: 'back', label: 'BACK' }]);
+    }
+    if (id === 'options') return [val('music', 'MUSIC', 10), val('sfx', 'SFX', 10), val('amb', 'AMBIENCE', 10),
+      val('scan', 'SCANLINES', 1, ['OFF', 'ON']), val('q', 'QUALITY', 1, ['AUTO', 'LOW']), { id: 'back', label: 'BACK' }];
+    return [{ id: 'back', label: 'BACK' }];   // controls, credits: content drawn by the page
+  }
+  function menuTitle(id) { return CONFIRM[id] || { title: '', pause: 'PAUSED', levels: 'LEVEL SELECT', options: 'OPTIONS', controls: 'CONTROLS', credits: 'CREDITS' }[id] || ''; }
+  function firstOpen(rows, from, dir) { const n = rows.length; for (let k = 0; k < n; k++) { const i = ((from + dir * k) % n + n) % n; if (!rows[i].disabled) return i; } return 0; }
+  function createMenu(id, ctx) { const m = { id, i: 0, blink: 0 }; m.i = firstOpen(menuRows(id, ctx), 0, 1); return m; }
+  function setVal(row, ctx, v) { v = Math.max(row.min, Math.min(row.max, v)); if (v === row.val) return null; ctx.settings[row.id] = v; return { act: 'set', key: row.id, value: v }; }
+  function chooseRow(m, ctx) {
+    const row = menuRows(m.id, ctx)[m.i]; if (!row || row.disabled) return { act: 'none' };
+    if (row.max !== undefined) return setVal(row, ctx, row.max === 1 ? 1 - row.val : row.val >= row.max ? 0 : row.val + 1) || { act: 'none' };
+    return row.level !== undefined ? { act: 'level', value: row.level } : { act: row.id };
+  }
+  // One step of keyboard/pad input. Returns { act } — 'move', 'set', 'back', a row id, or 'none'.
+  function stepMenu(m, input, ctx) {
+    const rows = menuRows(m.id, ctx); m.blink++;
+    if (input.pressed('up') || input.pressed('down')) { const d = input.pressed('up') ? -1 : 1, i = firstOpen(rows, m.i + d, d);
+      if (i === m.i) return { act: 'none' }; m.i = i; m.blink = 0; return { act: 'move' }; }
+    const row = rows[m.i];
+    if (row && row.max !== undefined && (input.pressed('left') || input.pressed('right'))) return setVal(row, ctx, row.val + (input.pressed('left') ? -1 : 1)) || { act: 'none' };
+    if (input.pressed('jump') || input.pressed('wave')) return chooseRow(m, ctx);
+    if (input.pressed('pause') || input.pressed('push')) return { act: 'back' };
+    return { act: 'none' };
+  }
+  // Touch: first tap on a row moves there, a tap on the selected row chooses it. side = -1/+1 taps a value row's ◀ ▶.
+  function tapMenu(m, i, side, ctx) {
+    const rows = menuRows(m.id, ctx), row = rows[i]; if (!row || row.disabled) return { act: 'none' };
+    if (row.max !== undefined && side) { m.i = i; m.blink = 0; return setVal(row, ctx, row.val + side) || { act: 'none' }; }
+    if (i !== m.i) { m.i = i; m.blink = 0; return { act: 'move' }; }
+    return chooseRow(m, ctx);
+  }
   // Steps a one-shot animation lasts (for clearing b.act).
   function actSteps(anims, name) { const a = anims && anims[name]; return a ? Math.ceil(a.n * 60 / a.fps) : 30; }
   // Music: MIDI note → Hz.
@@ -556,7 +617,8 @@
     HUSK_W, HUSK_H, HUSK_ART_W, HUSK_ART_H, STUN_STEPS, WAVE_COST, WAVE_CD, WAVE_R_WEAK, WAVE_R_FULL, REFUND, DEATH_STEPS, atGoal, stepMagnet, stepCrates, resetCrates, collect, shardTarget, instLevel, PART_TEXT,
     MAG_RANGE, MAG_STR, EN_MAX, EN_DRAIN, EN_REGEN, EN_DELAY, CLIMB_SPEED, CHIP_W, CHIP_H, overlaps, STREET, buildSolids,
     BOOT_LINES, BOOT_RESULT, OPENING, SCENE_LEN, LINE_STEPS, createDirector, stepDirector, bootView, loadProgress, openingView, noteHz, chipFrame, actSteps, lineLen, VID_STEPS, IMPACT_AT,
-    PAL, HAZ_COLOR, contrast, rng, makeWeather, stepWeather, flicker, lightning, LIGHTNING_PERIOD, governor, Q_WEATHER, dpadDirs };
+    PAL, HAZ_COLOR, contrast, rng, makeWeather, stepWeather, flicker, lightning, LIGHTNING_PERIOD, governor, Q_WEATHER, dpadDirs,
+    SETTINGS_KEY, defaultSettings, parseSettings, menuRows, menuTitle, createMenu, stepMenu, tapMenu, LEVEL_NAMES };
   if (typeof module !== 'undefined' && module.exports) module.exports = EC;
   else root.EC = EC;
 })(this);

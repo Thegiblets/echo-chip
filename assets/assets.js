@@ -1,7 +1,7 @@
 // Echo Chip asset manifest. Drop PNGs into assets/ with these names.
 // Uncomment a line once its PNG exists (missing files cause console 404s).
 // Any file that is missing falls back to art drawn in code, so the game always runs.
-// Draw at 560x300 (full screens) or native pixel size (sprites). Palette: ART_PROMPTS.md.
+// Draw at 560x300 (full screens) or native pixel size (sprites). Palette: docs/ART_PROMPTS.md.
 window.EC_ASSETS = {
   // bootLogo:  'assets/boot-logo.png',   // Voss-Dyne logo on boot screen (~120x40)
   title:     'assets/title.png',       // full title screen, 560x300 (logo + PRESS START baked in; source art in ../echo-chip-raw/src)

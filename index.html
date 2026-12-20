@@ -127,24 +127,25 @@
   document.addEventListener('visibilitychange', () => { if (vidKey) document.hidden ? vids[vidKey].pause() : vids[vidKey].play().catch(() => {}); });
 
   // ---- Audio: procedural chiptune (D3) ----
-  let ac = null, noiseBuf = null, master = null, musicOn = null, nextNote = 0, noteIdx = 0;
+  let ac = null, noiseBuf = null, master = null, BUS = null, musicOn = null, nextNote = 0, noteIdx = 0;
   function audioInit(){
     if (ac) return; const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     ac = new AC(); noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
     { const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random()*2-1; }
     master = ac.createGain(); master.gain.value = 0.25; master.connect(ac.destination);
+    BUS = {}; ['music', 'sfx', 'amb'].forEach(k => { BUS[k] = ac.createGain(); BUS[k].connect(master); }); applySettings();
   }
-  function tone(hz, t, dur, type, vol, slide){
+  function tone(hz, t, dur, type, vol, slide, bus){
     if (!ac) return; const o = ac.createOscillator(), g = ac.createGain();
     o.type = type; o.frequency.setValueAtTime(hz, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t+dur);
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t+dur);
-    o.connect(g); g.connect(master); o.onended = () => g.disconnect(); o.start(t); o.stop(t+dur+0.02);
+    o.connect(g); g.connect(BUS ? BUS[bus || 'sfx'] : master); o.onended = () => g.disconnect(); o.start(t); o.stop(t+dur+0.02);
   }
-  function noise(t, dur, vol){
+  function noise(t, dur, vol, bus){
     if (!ac) return;
     const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = noiseBuf;
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t+dur);
-    s.connect(g); g.connect(master); s.onended = () => g.disconnect(); s.start(t); s.stop(t+dur);
+    s.connect(g); g.connect(BUS ? BUS[bus || 'sfx'] : master); s.onended = () => g.disconnect(); s.start(t); s.stop(t+dur);
   }
   const sfx = {
     blip: () => ac && tone(1320, ac.currentTime, 0.04, 'square', 0.15),
@@ -171,10 +172,10 @@
     if (nextNote < ac.currentTime) nextNote = ac.currentTime + 0.05; // tab was hidden
     while (nextNote < ac.currentTime + 0.12){
       const bar = s.bars[Math.floor(noteIdx/16) % s.bars.length], b = bar[noteIdx%16];
-      if (b) tone(EC.noteHz(b), nextNote, sixteenth*0.9, 'triangle', 0.35);
+      if (b) tone(EC.noteHz(b), nextNote, sixteenth*0.9, 'triangle', 0.35, 0, 'music');
       const l = s.lead.length ? s.lead[noteIdx % s.lead.length] : 0;
-      if (l) tone(EC.noteHz(l), nextNote, sixteenth*1.8, 'square', 0.09);
-      if (s === SONGS.title && noteIdx % 4 === 2) noise(nextNote, 0.03, 0.08); // hat
+      if (l) tone(EC.noteHz(l), nextNote, sixteenth*1.8, 'square', 0.09, 0, 'music');
+      if (s === SONGS.title && noteIdx % 4 === 2) noise(nextNote, 0.03, 0.08, 'music'); // hat
       nextNote += sixteenth; noteIdx++;
     }
   }
@@ -188,7 +189,8 @@
     if (scene === 'title'){ playMusic('title'); showVid(null); hasSave = !!readSave(); }
     if (scene === 'opening' && hasSave){ dir.scene = 'game'; dir.t = 0; scene = 'game'; }   // continue skips the opening
     if (scene === 'opening'){ playMusic('drone'); lastLine = -1; }
-    if (scene === 'game'){ playMusic(null); showVid(null); document.body.classList.add('ingame'); if (hasSave) continueGame(); else { clearSave(); loadLevel(0); } }
+    if (scene === 'game'){ playMusic(null); showVid(null); document.body.classList.add('ingame'); if (pendingLevel !== null){ const d = readSave(); if (d) fragsSaved = d.frags; loadLevel(pendingLevel, d ? { abil: d.abil, deaths: d.deaths } : {}); pendingLevel = null; }
+      else if (hasSave) continueGame(); else { clearSave(); loadLevel(0); } }
   }
   function anyStart(){ return input.pressed('jump') || input.pressed('pause') || input.pressed('wave') || input.pressed('push') || input.pressed('pull') || tapped; }
   let tapped = false;
@@ -196,13 +198,68 @@
   addEventListener('pointerdown', () => { unlock(); if (dir.scene !== 'game') tapped = true; });
   addEventListener('keydown', e => { unlock(); if (dir.scene === 'power' || e.code === 'Enter') tapped = true; });
 
+  // ---- Phase 4.5: settings + menus (logic in EC.menuRows / stepMenu / tapMenu) ----
+  let ST = EC.defaultSettings(); try { ST = EC.parseSettings(localStorage.getItem(EC.SETTINGS_KEY)); } catch (e) {}
+  function saveSettings(){ try { localStorage.setItem(EC.SETTINGS_KEY, JSON.stringify(ST)); } catch (e) {} }
+  function applySettings(){
+    if (BUS){ BUS.music.gain.value = ST.music / 10; BUS.sfx.gain.value = ST.sfx / 10; BUS.amb.gain.value = ST.amb / 10; }
+    if (ST.q) gov.level = 0;
+  }
+  let menus = [], menuHits = [], menuTap = null, attract = false, titleIdle = 0, pendingLevel = null;
+  function mctx(){ const sv = readSave();
+    return { hasSave: !!sv, save: sv, settings: ST, frags: EC.LEVELS.map((L, i) => [((sv && sv.frags[i]) || []).length, (L.frags || []).length]) }; }
+  function openMenu(id){ menus.push(EC.createMenu(id, mctx())); }
+  function closeMenus(){ menus = []; menuHits = []; }
+  function backMenu(){ menus.pop(); sfx.bad(); if (!menus.length && dir.scene === 'game') paused = false; }
+  function toTitle(){ save(); closeMenus(); paused = false; ambStop(); levelVideo(null); document.body.classList.remove('ingame'); dir.scene = 'title'; dir.t = 0; enter('title'); }
+  function startNew(){ clearSave(); hasSave = false; closeMenus(); dir.scene = 'opening'; dir.t = 0; enter('opening'); }
+  function startGame(){ closeMenus(); dir.scene = 'game'; dir.t = 0; enter('game'); }
+  function menuAct(r){
+    const m = menus[menus.length - 1];
+    if (r.act === 'none') return; if (r.act === 'move') return sfx.blip();
+    if (r.act === 'set'){ sfx.blip(); applySettings(); saveSettings(); return; }
+    if (r.act === 'back' || r.act === 'no') return backMenu();
+    sfx.ok();
+    switch (r.act){
+      case 'continue': hasSave = true; return startGame();
+      case 'new': return hasSave ? openMenu('erase') : startNew();
+      case 'yes': return m.id === 'erase' ? startNew() : m.id === 'quit' ? toTitle() : (keepFrags(), loadLevel(lvIdx, { cp: run.cp }), closeMenus(), paused = false);
+      case 'level': pendingLevel = r.value; return startGame();
+      case 'resume': closeMenus(); paused = false; return;
+      case 'restart': case 'quit': return openMenu(r.act);
+      default: return openMenu(r.act);   // levels, options, controls, credits
+    }
+  }
+  function stepMenus(){
+    const m = menus[menus.length - 1];
+    if (menuTap){ const h = menuHits.find(h => menuTap.x >= h.x && menuTap.x < h.x + h.w && menuTap.y >= h.y && menuTap.y < h.y + h.h);
+      if (h) menuAct(EC.tapMenu(m, h.i, h.side, mctx())); menuTap = null; }
+    else menuAct(EC.stepMenu(m, input, Object.assign(mctx(), { settings: ST })));
+  }
+  cv.addEventListener('pointerdown', e => { if (!menus.length) return; const r = cv.getBoundingClientRect();
+    menuTap = { x: (e.clientX - r.left) * EC.W / r.width, y: (e.clientY - r.top) * EC.H / r.height }; });
+
   function step(){
     if (dir.scene !== 'game'){
+      const st = anyStart() || input.pressed('up') || input.pressed('down');
+      if (attract){   // demo: any input, or the demo ending, returns to the title
+        if (st){ attract = false; dir.scene = 'title'; dir.t = 0; enter('title'); tapped = false; input.endStep(); return; }
+        if (EC.stepDirector(dir, false)){ attract = false; dir.scene = 'title'; dir.t = 0; enter('title'); }
+        sceneSfx(); tapped = false; input.endStep(); return;
+      }
+      if (dir.scene === 'title'){
+        titleIdle = st || menuTap ? 0 : titleIdle + 1;
+        if (menus.length) stepMenus();
+        else if (st){ sfx.ok(); openMenu('title'); }
+        if (titleIdle > 1800 && menus.length <= 1){ closeMenus(); attract = true; titleIdle = 0; dir.scene = 'opening'; dir.t = 0; playMusic('drone'); lastLine = -1; }
+        dir.t++; sceneSfx(); tapped = false; input.endStep(); return;
+      }
       if (EC.stepDirector(dir, anyStart())) enter(dir.scene);
       sceneSfx(); tapped = false; input.endStep(); return;
     }
     tapped = false;
-    if (input.pressed('pause')) paused = !paused;
+    if (menus.length){ stepMenus(); input.endStep(); return; }
+    if (input.pressed('pause')){ paused = true; openMenu('pause'); sfx.ok(); input.endStep(); return; }
     if (input.pressed('restart')){ keepFrags(); loadLevel(lvIdx, { cp: run.cp }); }   // retry from the current checkpoint, keep progress
     if (card > 0){ card--; input.endStep(); return; }
     if (!paused){
@@ -253,7 +310,7 @@
   function ambStop(){ if (!amb) return; const a = amb; a.g.gain.setTargetAtTime(0, ac.currentTime, 0.3); setTimeout(() => { a.nodes.forEach(n => { try { n.stop(); } catch (e) {} n.disconnect(); }); a.g.disconnect(); }, 1500); amb = null; }
   function ambStart(kind){
     if (!ac || (amb && amb.kind === kind)) return; ambStop();
-    const g = ac.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(1, ac.currentTime, 0.6); g.connect(master);
+    const g = ac.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(1, ac.currentTime, 0.6); g.connect(BUS.amb);
     const src = ac.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
     const f = ac.createBiquadFilter(), v = ac.createGain(), nodes = [src];
     if (kind === 'rain'){ f.type = 'highpass'; f.frequency.value = 1400; v.gain.value = 0.10; }
@@ -265,10 +322,10 @@
   }
   function ambTick(){
     if (!ac || !amb) return; const t = ac.currentTime;
-    if (amb.kind === 'rain' && Math.random() < 0.025) tone(1800 + Math.random()*1600, t, 0.05, 'sine', 0.025, 700);   // drips
-    if (amb.kind === 'furnace' && Math.random() < 0.04) noise(t, 0.02 + Math.random()*0.03, 0.06);                    // crackle
+    if (amb.kind === 'rain' && Math.random() < 0.025) tone(1800 + Math.random()*1600, t, 0.05, 'sine', 0.025, 700, 'amb');   // drips
+    if (amb.kind === 'furnace' && Math.random() < 0.04) noise(t, 0.02 + Math.random()*0.03, 0.06, 'amb');                    // crackle
   }
-  function thunder(){ if (!ac) return; const t = ac.currentTime + 0.8; noise(t, 2.6, 0.32); tone(46, t, 2.2, 'sine', 0.4, 28); }
+  function thunder(){ if (!ac) return; const t = ac.currentTime + 0.8; noise(t, 2.6, 0.32, 'amb'); tone(46, t, 2.2, 'sine', 0.4, 28, 'amb'); }
   function drawWeather(){
     if (!wx) return;
     const n = Math.round(wx.ps.length * EC.Q_WEATHER[gov.level]);
@@ -346,18 +403,16 @@
       else { cx.fillStyle = P.navy; cx.fillRect(0,0,EC.W,EC.H);
         cx.fillStyle = P.char; for (let i = 0; i < 14; i++){ const h = 40+((i*53)%90); cx.fillRect(i*42, EC.H-h, 36, h); } // skyline
         cx.fillStyle = P.damber; for (let i = 0; i < 30; i++) if (((i*7+(t>>6))%11) > 3) cx.fillRect((i*37)%EC.W+6, EC.H-20-((i*13)%60), 2, 2); }
-      if (IMG.title && IMG.titlePress){ // pulse the baked-in PRESS START by darkening just its letters
+      if (IMG.title && IMG.titlePress && !menus.length){ // pulse the baked-in PRESS START by darkening just its letters
         cx.globalAlpha = 0.7 * (0.5 + 0.5*Math.sin(t/12)); cx.drawImage(IMG.titlePress, 210, 150); cx.globalAlpha = 1;
       }
       drawRain(IMG.title ? 0.6 : 1);
       if (!IMG.title){ // code fallback: logo and prompt are baked into title.png otherwise
         pixelLogo(110 + Math.sin(t/40)*2);
         txt('A NOIR MAGNET PLATFORMER', EC.W/2, 140, P.rain, 8, 'center');
-        if ((t>>5)&1) txt('PRESS START', EC.W/2, 200, P.pale, 16, 'center');
+        if ((t>>5)&1 && !menus.length) txt('PRESS START', EC.W/2, 200, P.pale, 16, 'center');
         txt('JUMP / ENTER / TAP', EC.W/2, 216, P.slate, 8, 'center');
       }
-      if (hasSave){ cx.fillStyle = 'rgba(0,0,0,0.55)'; cx.fillRect(170, 228, 220, 24);
-        txt('START = CONTINUE    N = NEW GAME', EC.W/2, 243, P.amber, 8, 'center'); }
       txt('(C) 1987 VOSS-DYNE        CREDIT 01', EC.W/2, 288, P.slate, 8, 'center');
     }
     if (dir.scene === 'opening'){
@@ -375,8 +430,9 @@
       else txt(L.t.slice(0, v.chars) + ((t>>4)&1 ? '_' : ''), EC.W/2, panel ? EC.H-23 : EC.H/2, L.sys ? P.amber : P.pale, L.sys ? 10 : 12, 'center');
       txt('PRESS TO SKIP', EC.W-8, EC.H-8, P.slate, 8, 'right');
     }
-    scanlines();
+    if (ST.scan) scanlines();
     cx.restore();
+    drawMenu();
   }
 
   // ---- Level: the tower (one tall background, camera scrolls vertically) ----
@@ -387,7 +443,7 @@
   function readSave(){ try { return EC.parseSave(localStorage.getItem(EC.SAVE_KEY)); } catch (e) { return null; } }
   function save(){
     if (!run || lvIdx < 0 || dir.scene !== 'game') return;   // only real play writes the save
-    try { localStorage.setItem(EC.SAVE_KEY, JSON.stringify(EC.makeSave(lvIdx, run, fragsSaved))); } catch (e) {}
+    try { localStorage.setItem(EC.SAVE_KEY, JSON.stringify(EC.makeSave(lvIdx, run, fragsSaved, readSave()))); } catch (e) {}
   }
   function clearSave(){ try { localStorage.removeItem(EC.SAVE_KEY); } catch (e) {} fragsSaved = {}; }
   function loadLevel(i, opts){
@@ -415,7 +471,6 @@
     if (e.code === 'F1'){ e.preventDefault(); run.abil.servo = !run.abil.servo; }                                // debug: toggle Servo Arm
     if (e.code === 'F2'){ e.preventDefault(); run.abil.shard = !run.abil.shard; }                                // debug: toggle Shard Sense
     if (e.code === 'F3'){ e.preventDefault(); run.abil.capacitor = !run.abil.capacitor; }                        // debug: toggle full wave
-    if (e.code === 'KeyN' && dir.scene === 'title' && hasSave){ clearSave(); hasSave = false; sfx.bad(); }      // new game
   });   // debug: show platforms/hitboxes
   function prop(k, i, x){ const p = PR[k], im = IMG['prop_'+k]; if (!p || !im) return;
     cx.drawImage(im, i*p.w, 0, p.w, p.h, Math.round(x), LV.floor - p.h + 1, p.w, p.h); }
@@ -571,6 +626,40 @@
     blitChip(fr, box.x + box.w/2, fy, box.facing);
   }
 
+  // ---- Menu panel: framed, amber blinking cursor, ◀ ▶ values, BACK row ----
+  const CONTROLS = [['MOVE', '← →  /  A D'], ['JUMP / DOUBLE', 'SPACE  (↑ W)'], ['CLIMB / DROP', '↑ ↓  on ladders'], ['PULL / PUSH', 'C  /  X'],
+    ['WAVE', 'Z'], ['PAUSE', 'ESC  /  P'], ['RETRY', 'R'], ['TOUCH', 'D-PAD  JUMP  WAVE  PUSH|PULL']];
+  const CREDITS = ['ECHO CHIP', '', 'DESIGN, STORY, ART', 'JAMES THE GIBLET', '', 'CODE', 'CLAUDE', '', 'CRITIC', 'GEMINI', '', 'THANKS FOR PLAYING', '', '"I REMEMBER."'];
+  function drawMenu(){
+    menuHits = []; const m = menus[menus.length - 1]; if (!m) return;
+    const rows = EC.menuRows(m.id, Object.assign(mctx(), { settings: ST })), title = EC.menuTitle(m.id), big = m.id === 'controls' || m.id === 'credits';
+    const RH = 16, w = big ? 340 : 260, extra = big ? 128 : 0, h = rows.length * RH + (title ? 24 : 10) + extra + 8;
+    const x = Math.round((EC.W - w) / 2), y = dir.scene === 'title' && m.id === 'title' ? 148 : Math.round((EC.H - h) / 2) - 6;
+    if (dir.scene === 'game'){ cx.fillStyle = 'rgba(6,10,18,0.6)'; cx.fillRect(0, 0, EC.W, EC.H); }
+    cx.fillStyle = P.navy; cx.fillRect(x, y, w, h);
+    cx.strokeStyle = P.slate; cx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1); cx.strokeStyle = P.damber; cx.strokeRect(x + 2.5, y + 2.5, w - 5, h - 5);
+    let yy = y + 8;
+    if (title){ txt(title, EC.W/2, yy + 9, P.amber, 8, 'center'); cx.fillStyle = P.slate; cx.fillRect(x + 12, yy + 14, w - 24, 1); yy += 22; }
+    if (m.id === 'controls') CONTROLS.forEach((c, i) => { txt(c[0], x + 18, yy + 10 + i * 15, P.rain); txt(c[1], x + w - 18, yy + 10 + i * 15, P.pale, 8, 'right'); });
+    if (m.id === 'credits'){ cx.save(); cx.beginPath(); cx.rect(x + 4, yy, w - 8, extra); cx.clip();
+      const off = (m.blink * 0.4) % (CREDITS.length * 12 + extra);
+      CREDITS.forEach((c, i) => txt(c, EC.W/2, yy + extra - off + i * 12, i === 0 ? P.amber : c.startsWith('"') ? P.frag : P.pale, 8, 'center')); cx.restore(); }
+    yy += extra;
+    rows.forEach((r, i) => {
+      const ry = yy + i * RH, sel = i === m.i, col = r.disabled ? P.slate : sel ? P.amber : P.pale;
+      if (sel){ cx.fillStyle = 'rgba(224,160,64,0.12)'; cx.fillRect(x + 6, ry, w - 12, RH - 2); if (m.blink % 40 < 28) txt('▶', x + 12, ry + 11, P.amber); }
+      txt(r.label, x + 26, ry + 11, col);
+      if (r.max !== undefined){   // value: ◀ ticks ▶ (tap zones on each arrow)
+        const vx = x + w - 104, shown = r.names ? r.names[r.val] : null;
+        txt('◀', vx, ry + 11, r.val > r.min ? col : P.slate); txt('▶', vx + 84, ry + 11, r.val < r.max ? col : P.slate);
+        if (shown) txt(shown, vx + 46, ry + 11, col, 8, 'center');
+        else for (let k = 0; k < r.max; k++){ cx.fillStyle = k < r.val ? (sel ? P.amber : P.rain) : P.char; cx.fillRect(vx + 12 + k * 7, ry + 4, 5, 8); }
+        menuHits.push({ i, side: -1, x: vx - 20, y: ry - 2, w: 44, h: RH + 2 }, { i, side: 1, x: vx + 66, y: ry - 2, w: 44, h: RH + 2 });
+      } else if (r.info) txt(r.info, x + w - 16, ry + 11, r.disabled ? P.slate : P.frag, 8, 'right');
+      menuHits.push({ i, side: 0, x, y: ry, w, h: RH });
+    });
+    if (dir.scene === 'title') txt('↑↓ MOVE   SPACE/ENTER OK   ESC BACK', EC.W/2, EC.H - 22, P.rain, 8, 'center');
+  }
   function draw(){
     cx.imageSmoothingEnabled = false;
     musicTick();
@@ -589,15 +678,17 @@
     if (deathFlash > 0){ cx.fillStyle = `rgba(176,48,48,${deathFlash/60})`; cx.fillRect(0, 0, EC.W, EC.H); deathFlash--; }
     drawHud();
     if (card > 0) drawCard();
-    if (paused){ cx.fillStyle = '#c9d6e3'; cx.fillText('PAUSED', EC.W/2-14, EC.H/2); }
+    if (ST.scan) scanlines();
+    drawMenu();
   }
 
   function frame(now){
-    const r = EC.advance(acc, (now-last)/1000); if (dir.scene === 'game' && now - last < 250) gov = EC.governor(gov, now - last); acc = r.acc; last = now;
+    const r = EC.advance(acc, (now-last)/1000); if (dir.scene === 'game' && now - last < 250) { gov = EC.governor(gov, now - last); if (ST.q) gov.level = 0; } acc = r.acc; last = now;
     for (let i = 0; i < r.steps; i++) step();
     if (now - spsT >= 1000){ sps = stepCount; stepCount = 0; spsT = now; }
     draw(); requestAnimationFrame(frame);
   }
+  applySettings();
   requestAnimationFrame(frame);
 })();
 </script>

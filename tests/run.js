@@ -583,6 +583,38 @@ t('lightning: one strike per window, flash in 0..1', () => { let strikes = 0, pr
 t('dpad: centre is dead, cardinals single, diagonals double', () => {
   eq(EC.dpadDirs(3, 2, 60).length, 0); eq(EC.dpadDirs(50, 0, 60).join(), 'right'); eq(EC.dpadDirs(-50, 3, 60).join(), 'left');
   eq(EC.dpadDirs(0, -50, 60).join(), 'up'); eq(EC.dpadDirs(2, 50, 60).join(), 'down'); eq(EC.dpadDirs(40, -40, 60).sort().join(), 'right,up'); });
+
+// ---- Phase 4.5: menus ----
+function keyIn(a){ const i = EC.createInput(); if (a) i.press(a); return i; }
+const SV = { v: 1, level: 1, checkpoint: 0, abil: {}, deaths: 3, frags: {}, reached: 1 };
+t('menu: title hides CONTINUE and locks LEVEL SELECT without a save', () => {
+  const r = EC.menuRows('title', { hasSave: false }); eq(r[0].id, 'new'); eq(r.find(x => x.id === 'levels').disabled, true); });
+t('menu: title shows CONTINUE with level info when saved', () => { const r = EC.menuRows('title', { hasSave: true, save: SV }); eq(r[0].id, 'continue'); eq(r[0].info, 'L2 CP1'); });
+t('menu: cursor wraps and skips disabled rows', () => { const ctx = { hasSave: false }, m = EC.createMenu('title', ctx);
+  eq(m.i, 0); EC.stepMenu(m, keyIn('down'), ctx); eq(EC.menuRows('title', ctx)[m.i].id, 'options');   // skipped LEVEL SELECT
+  EC.stepMenu(m, keyIn('up'), ctx); eq(m.i, 0); EC.stepMenu(m, keyIn('up'), ctx); eq(EC.menuRows('title', ctx)[m.i].id, 'credits'); });
+t('menu: move resets the blink so the cursor shows', () => { const ctx = {}, m = EC.createMenu('pause', ctx); m.blink = 33; EC.stepMenu(m, keyIn('down'), ctx); eq(m.blink, 0); });
+t('menu: OK returns the row id, back returns back', () => { const ctx = {}, m = EC.createMenu('pause', ctx);
+  eq(EC.stepMenu(m, keyIn('jump'), ctx).act, 'resume'); eq(EC.stepMenu(m, keyIn('pause'), ctx).act, 'back'); });
+t('menu: confirms default to NO', () => { ['erase', 'quit', 'restart'].forEach(id => { const m = EC.createMenu(id, {}); eq(EC.stepMenu(m, keyIn('jump'), {}).act, 'no'); }); });
+t('menu: options left/right change and clamp a value', () => { const ctx = { settings: EC.defaultSettings() }, m = EC.createMenu('options', ctx);
+  for (let i = 0; i < 20; i++) EC.stepMenu(m, keyIn('right'), ctx); eq(ctx.settings.music, 10);
+  for (let i = 0; i < 20; i++) EC.stepMenu(m, keyIn('left'), ctx); eq(ctx.settings.music, 0); });
+t('menu: OK on a toggle flips it', () => { const ctx = { settings: EC.defaultSettings() }, m = EC.createMenu('options', ctx); m.i = 3;
+  const r = EC.stepMenu(m, keyIn('jump'), ctx); eq(r.act, 'set'); eq(ctx.settings.scan, 0); });
+t('menu: level select locks levels not reached, shows fragments', () => {
+  const r = EC.menuRows('levels', { hasSave: true, save: SV, frags: [[2, 3], [0, 3], [0, 3]] });
+  eq(r[0].disabled, false); eq(r[1].disabled, false); eq(r[2].disabled, true); eq(r[2].label, '3 ????????'); eq(r[0].info, '\u25c6' + '2/3'); eq(r[3].info, 'SOON');
+  const m = EC.createMenu('levels', { save: SV }); m.i = 1; eq(EC.stepMenu(m, keyIn('jump'), { save: SV }).value, 1); });
+t('menu: tap moves first, second tap chooses; value arrows set directly', () => { const ctx = { settings: EC.defaultSettings() }, m = EC.createMenu('pause', ctx);
+  eq(EC.tapMenu(m, 2, 0, ctx).act, 'move'); eq(EC.tapMenu(m, 2, 0, ctx).act, 'options');
+  const o = EC.createMenu('options', ctx); eq(EC.tapMenu(o, 1, -1, ctx).value, 7); });
+t('settings: corrupt or out-of-range data is clamped to defaults', () => {
+  eq(JSON.stringify(EC.parseSettings('nope')), JSON.stringify(EC.defaultSettings()));
+  const s = EC.parseSettings('{"music":99,"sfx":-3,"scan":"x"}'); eq(s.music, 10); eq(s.sfx, 0); eq(s.scan, 1); });
+t('save: reached keeps the highest level', () => { const r = EC.createRun(EC.TOWER);
+  eq(EC.makeSave(0, r, {}, { reached: 2 }).reached, 2); eq(EC.makeSave(1, r, {}, null).reached, 1);
+  eq(EC.parseSave(JSON.stringify({ v: 1, level: 1, checkpoint: 0, abil: {}, deaths: 0, frags: {} })).reached, 1); });
 t('governor: slow frames drop quality, fast frames restore it', () => { let g;
   for (let i = 0; i < 200; i++) g = EC.governor(g, 33); eq(g.level, 0);
   for (let i = 0; i < 700; i++) g = EC.governor(g, 16.7); eq(g.level, 2); });   // 60 Hz vsync must recover

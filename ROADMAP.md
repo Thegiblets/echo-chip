@@ -31,6 +31,10 @@ Husks (D5), stun, breakables, wave, checkpoints (D8), last-run ghost (D9), death
 Locked palette, rain particles, flicker lights, wet reflections, procedural audio (D3).
 **Done when:** hazards/fragments pass a contrast check against backgrounds; 60 fps held on a mid-range phone with rain on.
 
+## Phase 4.5 — Menus (D22)
+Title, pause, options, level select, controls, credits, attract mode.
+**Done when:** every menu reachable and leavable by keyboard alone and touch alone; settings survive reload; New Game never wipes a save without YES.
+
 ## Phase 5 — Level 1: The Scar
 Climb out of the crater up the ruined building. Intro ejection, level around Core → Shard Sense → Servo Arm, 3 fragments, gate, transition card, text layer (D7).
 **Done when:** a fresh tester finishes in under 10 min without help; all Ch1 lines appear.
