@@ -558,11 +558,11 @@
 
   // ---- Phase 4.5: menus (pure). ctx = { hasSave, save, settings, frags: [[got, total] per level] } ----
   const SETTINGS_KEY = 'echochip.settings.v1';
-  function defaultSettings() { return { music: 7, sfx: 8, amb: 6, scan: 1, q: 0 }; }
+  function defaultSettings() { return { music: 7, sfx: 8, amb: 6, scan: 1, q: 0, vid: 0 }; }
   function parseSettings(str) {
     const d = defaultSettings(); let o = null; try { o = JSON.parse(str); } catch (e) {}
     if (!o || typeof o !== 'object') return d;
-    const lim = { music: 10, sfx: 10, amb: 10, scan: 1, q: 1 };
+    const lim = { music: 10, sfx: 10, amb: 10, scan: 1, q: 1, vid: 2 };
     Object.keys(lim).forEach(k => { if (Number.isInteger(o[k])) d[k] = Math.max(0, Math.min(lim[k], o[k])); });
     return d;
   }
@@ -585,7 +585,7 @@
         .concat([{ id: 'back', label: 'BACK' }]);
     }
     if (id === 'options') return [val('music', 'MUSIC', 10), val('sfx', 'SFX', 10), val('amb', 'AMBIENCE', 10),
-      val('scan', 'SCANLINES', 1, ['OFF', 'ON']), val('q', 'QUALITY', 1, ['AUTO', 'LOW']), { id: 'back', label: 'BACK' }];
+      val('scan', 'SCANLINES', 1, ['OFF', 'ON']), val('q', 'QUALITY', 1, ['AUTO', 'LOW']), val('vid', 'ANIMATED BG', 2, ['AUTO', 'ON', 'OFF']), { id: 'back', label: 'BACK' }];
     return [{ id: 'back', label: 'BACK' }];   // controls, credits: content drawn by the page
   }
   function menuTitle(id) { return CONFIRM[id] || { title: '', pause: 'PAUSED', levels: 'LEVEL SELECT', options: 'OPTIONS', controls: 'CONTROLS', credits: 'CREDITS' }[id] || ''; }

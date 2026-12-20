@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### 2026-12-20 — Options: ANIMATED BG (AUTO / ON / OFF)
+- AUTO: video background when the browser plays it, still image otherwise. ON: every tap or key press retries `play()` (phones only allow video after a gesture). OFF: still image only, video paused (saves battery). Saved in settings (`vid`). Tests: 151 passing.
+
 ### 2026-12-20 — Fix: Scar background missing on phones
 - Phones could load `scar-bg.mp4` but refuse to play it; the game drew the not-playing video (a blank frame) instead of the still. Now the still `building.png` is always drawn underneath, and the video is drawn on top only once it is actually playing (`!paused`, `readyState >= 3`, `currentTime > 0`). Any tap in game retries `play()`.
 - New raw art parked in `../echo-chip-raw/src/`: `enemies-sheet-1.jpg` (Crane Crawler, Bell Diver, Coil Stalker) and `boss-crane-mech.jpg` (idle, slam, sweep, defeat). Not integrated yet.

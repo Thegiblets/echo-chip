@@ -121,7 +121,8 @@
     v.style.cssText = 'position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
     v.addEventListener('canplay', () => { lvidOk[k] = true; }, {once: true}); document.body.appendChild(v); LVIDS[k] = v; v.load();
   });
-  function levelVideo(k){   // play only the current level's video
+  function levelVideo(k){   // play only the current level's video (none when ANIMATED BG is OFF)
+    if (typeof ST !== 'undefined' && ST.vid === 2) k = null;
     Object.entries(LVIDS).forEach(([n, v]) => { if (n === k){ if (v.paused) v.play().catch(() => {}); } else if (!v.paused) v.pause(); });
   }
   document.addEventListener('visibilitychange', () => { if (vidKey) document.hidden ? vids[vidKey].pause() : vids[vidKey].play().catch(() => {}); });
@@ -195,8 +196,9 @@
   function anyStart(){ return input.pressed('jump') || input.pressed('pause') || input.pressed('wave') || input.pressed('push') || input.pressed('pull') || tapped; }
   let tapped = false;
   function unlock(){ audioInit(); if (ac && ac.state === 'suspended') ac.resume(); }
-  addEventListener('pointerdown', () => { unlock(); if (dir.scene === 'game' && LV && LV.bgVid) levelVideo(LV.bgVid); if (dir.scene !== 'game') tapped = true; });
-  addEventListener('keydown', e => { unlock(); if (dir.scene === 'power' || e.code === 'Enter') tapped = true; });
+  function kickVideo(){ if (dir.scene === 'game' && LV && LV.bgVid && ST.vid !== 2) levelVideo(LV.bgVid); }   // play() needs a user gesture on phones
+  addEventListener('pointerdown', () => { unlock(); kickVideo(); if (dir.scene !== 'game') tapped = true; });
+  addEventListener('keydown', e => { unlock(); if (ST.vid === 1) kickVideo(); if (dir.scene === 'power' || e.code === 'Enter') tapped = true; });
 
   // ---- Phase 4.5: settings + menus (logic in EC.menuRows / stepMenu / tapMenu) ----
   let ST = EC.defaultSettings(); try { ST = EC.parseSettings(localStorage.getItem(EC.SETTINGS_KEY)); } catch (e) {}
@@ -217,7 +219,7 @@
   function menuAct(r){
     const m = menus[menus.length - 1];
     if (r.act === 'none') return; if (r.act === 'move') return sfx.blip();
-    if (r.act === 'set'){ sfx.blip(); applySettings(); saveSettings(); return; }
+    if (r.act === 'set'){ sfx.blip(); applySettings(); saveSettings(); if (r.key === 'vid' && LV) levelVideo(LV.bgVid); return; }
     if (r.act === 'back' || r.act === 'no') return backMenu();
     sfx.ok();
     switch (r.act){
@@ -525,7 +527,7 @@
     // Still image always underneath; the video only on top once it is really playing (phones can load a video but refuse to play it,
     // and drawing a not-playing video gives a blank frame — that hid the whole Scar on mobile).
     if (im) cx.drawImage(im, 0, 0); else { cx.fillStyle = '#1e232b'; cx.fillRect(0, 0, LV.w, LV.h); }
-    if (lv && !lv.paused && lv.readyState >= 3 && lv.currentTime > 0.05) cx.drawImage(lv, 0, 0, LV.w, LV.h);
+    if (ST.vid !== 2 && lv && !lv.paused && lv.readyState >= 3 && lv.currentTime > 0.05) cx.drawImage(lv, 0, 0, LV.w, LV.h);   // ANIMATED BG: OFF = still only
     cx.fillStyle = 'rgba(13,22,38,0.3)'; cx.fillRect(0, 0, LV.w, LV.h);
     LV.plats.forEach(p => {
       if (p.beam){ // added beam (not in the art): rust girder or steel truss to match the level

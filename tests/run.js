@@ -622,6 +622,8 @@ t('menu: level select locks levels not reached, shows fragments', () => {
 t('menu: tap moves first, second tap chooses; value arrows set directly', () => { const ctx = { settings: EC.defaultSettings() }, m = EC.createMenu('pause', ctx);
   eq(EC.tapMenu(m, 2, 0, ctx).act, 'move'); eq(EC.tapMenu(m, 2, 0, ctx).act, 'options');
   const o = EC.createMenu('options', ctx); eq(EC.tapMenu(o, 1, -1, ctx).value, 7); });
+t('settings: ANIMATED BG is AUTO/ON/OFF and clamps', () => { eq(EC.defaultSettings().vid, 0); eq(EC.parseSettings('{"vid":9}').vid, 2);
+  const r = EC.menuRows('options', { settings: EC.defaultSettings() }).find(x => x.id === 'vid'); eq(r.names.join(), 'AUTO,ON,OFF'); });
 t('settings: corrupt or out-of-range data is clamped to defaults', () => {
   eq(JSON.stringify(EC.parseSettings('nope')), JSON.stringify(EC.defaultSettings()));
   const s = EC.parseSettings('{"music":99,"sfx":-3,"scan":"x"}'); eq(s.music, 10); eq(s.sfx, 0); eq(s.scan, 1); });
