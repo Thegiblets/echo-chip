@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### 2026-12-20 — Fix: Scar background missing on phones
+- Phones could load `scar-bg.mp4` but refuse to play it; the game drew the not-playing video (a blank frame) instead of the still. Now the still `building.png` is always drawn underneath, and the video is drawn on top only once it is actually playing (`!paused`, `readyState >= 3`, `currentTime > 0`). Any tap in game retries `play()`.
+- New raw art parked in `../echo-chip-raw/src/`: `enemies-sheet-1.jpg` (Crane Crawler, Bell Diver, Coil Stalker) and `boss-crane-mech.jpg` (idle, slam, sweep, defeat). Not integrated yet.
+
+### 2026-12-20 — Phase 5: Level 1, The Scar
+- Spec `docs/specs/phase-5.md`. **Servo gate**: the girder at y 450 is gone and the node has moved to (430, 330), so the only way onto the roof is to pull from the y 490 ledge (in range from a standstill). Tested three ways: scripted pull succeeds, the same moves without the Servo Arm fail, and the jump-only reachability graph fails (the graph now has magnet edges).
+- **All Chapter 1 lines**: intro 1–2 on first steps, intro 3–4 as height thoughts (feet < 1250, < 700), "At Game Start" memory offered at the wake-up spot (stand still), fragments 1–3, Log 03, THE SCAR card. Tested against `lore/LORE_SNIPPETS.md`.
+- **Wall hints** (`L.hints`, keyboard or touch wording): move/jump, wave stuns husks, double jump, and HOLD C PULL TO THE NODE (shown once the Servo Arm is owned).
+- Fix: unlit beacons drew a stray grey fallback post over the lamp art (the Phase 4 light pool had captured the `else`). Critique 06 point 10 was right; my rejection there was wrong.
+- Gemini critique 09: accepted node in range from a standstill, double-jump hint moved before the first high ledge, roof husk moved to the y 579 ledge (no landing on it after the pull), new checkpoint on the gate ledge (Log 03 is now on CP 4); rejected lowering the awning (double jump is baseline, D20) and "pull drops you back down" (the scripted test lands on the roof).
+- Tests: 150 passing; headless smoke clean. Gate pending: fresh tester under 10 min (James).
+
 ### 2026-12-20 — Phase 4.6: Story in play (D23)
 - Spec `docs/specs/phase-4.6-story.md`. All text verbatim from `lore/LORE_SNIPPETS.md` (a test checks every line).
 - **Thoughts** (one typed line at the bottom, play continues): 2 chapter-intro lines on first steps, each fragment's memory line (cyan), first husk sighting (immediately), every 2nd death a rotating death line.

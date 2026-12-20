@@ -195,7 +195,7 @@
   function anyStart(){ return input.pressed('jump') || input.pressed('pause') || input.pressed('wave') || input.pressed('push') || input.pressed('pull') || tapped; }
   let tapped = false;
   function unlock(){ audioInit(); if (ac && ac.state === 'suspended') ac.resume(); }
-  addEventListener('pointerdown', () => { unlock(); if (dir.scene !== 'game') tapped = true; });
+  addEventListener('pointerdown', () => { unlock(); if (dir.scene === 'game' && LV && LV.bgVid) levelVideo(LV.bgVid); if (dir.scene !== 'game') tapped = true; });
   addEventListener('keydown', e => { unlock(); if (dir.scene === 'power' || e.code === 'Enter') tapped = true; });
 
   // ---- Phase 4.5: settings + menus (logic in EC.menuRows / stepMenu / tapMenu) ----
@@ -256,10 +256,19 @@
     if (input.pressed('jump') || input.pressed('wave') || tapped){ if (o.t < len) o.t = len; else return true; }
     return input.pressed('pause');
   }
+  function offerPos(){ return offer.cp === 'start' ? { x: LV.start.x + 7, y: LV.start.y || LV.floor } : LV.checkpoints[offer.cp]; }
+  function drawOffer(c){   // "◆ RECALL" / "◉ VOICE LOG" over a beacon or the wake-up spot, with a stand-still fill bar
+    const log = offer.beat.form === 'log', k = Math.min(1, still / 45);
+    c = { x: Math.max(36, Math.min(LV.w - 36, c.x)), y: c.y };   // keep the label on screen
+    cx.globalAlpha = 0.6 + 0.4*Math.sin(gameT/8); txt(log ? '◉ VOICE LOG' : '◆ RECALL', c.x, c.y - 44, log ? P.amber : P.frag, 8, 'center'); cx.globalAlpha = 1;
+    txt('STAND STILL', c.x, c.y - 35, P.slate, 8, 'center');
+    if (k > 0){ cx.fillStyle = log ? P.amber : P.frag; cx.fillRect(c.x - 15, c.y - 32, Math.round(30 * k), 2); }
+  }
   function stepThought(){
+    storyFrom([{ type: 'height', feet: box.y + box.h }]);
     if (!thought && !bark && thoughts.length && run.dead === 0 && (thoughts[0].now || (box.onGround && !run.spotted))) thought = thoughts.shift();
     if (offer){   // stand still by the offering beacon for 3/4 s to recall / listen
-      const c = LV.checkpoints[offer.cp], near = c && Math.abs(box.x + box.w/2 - c.x) < 40 && Math.abs(box.y + box.h - c.y) < 24;
+      const c = offerPos(), near = c && Math.abs(box.x + box.w/2 - c.x) < 40 && Math.abs(box.y + box.h - c.y) < 24;
       const idle = box.onGround && !box.vx && !EC.ACTIONS.some(a => a !== 'pause' && input.down(a));
       still = near && idle ? still + 1 : 0;
       if (still >= 45){ panel = { form: offer.beat.form, title: offer.beat.title || 'MEMORY', lines: offer.beat.lines, t: 0 }; EC.storyTake(story, offer.beat); offer = EC.storyNextOffer(story, offer.cp); still = 0; sfx.blip(); save(); }
@@ -513,8 +522,10 @@
     cx.drawImage(im, i*p.w, 0, p.w, p.h, Math.round(x), LV.floor - p.h + 1, p.w, p.h); }
   function drawTower(){
     const im = IMG['prop_'+LV.bg], lv = LV.bgVid && lvidOk[LV.bgVid] && LVIDS[LV.bgVid];
-    if (lv && lv.readyState >= 2) cx.drawImage(lv, 0, 0, LV.w, LV.h);
-    else if (im) cx.drawImage(im, 0, 0); else { cx.fillStyle = '#1e232b'; cx.fillRect(0, 0, LV.w, LV.h); }
+    // Still image always underneath; the video only on top once it is really playing (phones can load a video but refuse to play it,
+    // and drawing a not-playing video gives a blank frame — that hid the whole Scar on mobile).
+    if (im) cx.drawImage(im, 0, 0); else { cx.fillStyle = '#1e232b'; cx.fillRect(0, 0, LV.w, LV.h); }
+    if (lv && !lv.paused && lv.readyState >= 3 && lv.currentTime > 0.05) cx.drawImage(lv, 0, 0, LV.w, LV.h);
     cx.fillStyle = 'rgba(13,22,38,0.3)'; cx.fillRect(0, 0, LV.w, LV.h);
     LV.plats.forEach(p => {
       if (p.beam){ // added beam (not in the art): rust girder or steel truss to match the level
@@ -524,6 +535,9 @@
       }
       if (p.goal && (gameT>>4)&1){ cx.fillStyle = '#e0a040'; cx.font = '8px monospace'; cx.textAlign = 'center'; cx.fillText('▲ SKY LAB', p.x+p.w/2, p.y-36); cx.textAlign = 'left'; }
     });
+    const touch = matchMedia('(pointer:coarse)').matches;   // Phase 5: faint wall hints
+    (LV.hints || []).forEach(h => { if (h.need && !box.abil[h.need]) return;
+      cx.globalAlpha = 0.55; txt(touch ? h.touch : h.key, h.x, h.y, P.pale, 8, 'center'); cx.globalAlpha = 1; });
     if (showBoxes){ cx.strokeStyle = '#3f3'; LV.plats.forEach(p => cx.strokeRect(p.x+.5, p.y+.5, p.w, 1));
       cx.strokeStyle = '#3cf'; (LV.ladders || []).forEach(l => cx.strokeRect(l.x+.5, l.y0+.5, l.w, l.y1-l.y0));
       cx.strokeStyle = '#f33'; solids.forEach(r => cx.strokeRect(r.x+.5, r.y+.5, r.w, r.h)); }
@@ -604,14 +618,11 @@
       if (IMG.fx_beacon){ const im = IMG.fx_beacon;   // lamp: dark and grey until lit, then pulsing amber
         cx.save(); if (!on) cx.globalAlpha = EC.flicker(gameT, i + 1); else cx.globalAlpha = 0.85 + 0.15*pulse;
         cx.drawImage(on ? im : grey('fx_beacon', 0.55), Math.round(c.x - im.width/2), c.y - im.height); cx.restore(); }
-      if (offer && offer.cp === i){ const log = offer.beat.form === 'log', k = Math.min(1, still / 45);
-        cx.globalAlpha = 0.6 + 0.4*Math.sin(gameT/8); txt(log ? '◉ VOICE LOG' : '◆ RECALL', c.x, c.y - 44, log ? P.amber : P.frag, 8, 'center'); cx.globalAlpha = 1;
-        txt('STAND STILL', c.x, c.y - 35, P.slate, 8, 'center');
-        if (k > 0){ cx.fillStyle = log ? P.amber : P.frag; cx.fillRect(c.x - 15, c.y - 32, Math.round(30 * k), 2); } }
+      else { cx.fillStyle = '#3a4452'; cx.fillRect(c.x-1, c.y-18, 3, 18); cx.fillStyle = on ? '#e0a040' : '#1e232b'; cx.fillRect(c.x-3, c.y-23, 7, 6); }
       if (on){ const ly = c.y - (IMG.fx_beacon ? IMG.fx_beacon.height * 0.8 : 20), g = cx.createRadialGradient(c.x, ly, 2, c.x, ly, 46);   // warm light pool
         g.addColorStop(0, `rgba(224,160,64,${0.22 + 0.06*pulse})`); g.addColorStop(1, 'rgba(224,160,64,0)');
         cx.save(); cx.globalCompositeOperation = 'lighter'; cx.fillStyle = g; cx.fillRect(c.x - 46, ly - 46, 92, 92); cx.restore(); }
-      else { cx.fillStyle = '#3a4452'; cx.fillRect(c.x-1, c.y-18, 3, 18); cx.fillStyle = on ? '#e0a040' : '#1e232b'; cx.fillRect(c.x-3, c.y-23, 7, 6); }
+      if (offer && offer.cp === i) drawOffer(c);
       if (on && !IMG.fx_beacon){ cx.fillStyle = `rgba(224,160,64,${0.2*pulse})`; cx.fillRect(c.x-8, c.y-28, 17, 16); }
       const tg = (LV.frags || []).filter(f => !f.got).sort((a, b) => Math.hypot(a.x-c.x, a.y-c.y) - Math.hypot(b.x-c.x, b.y-c.y))[0];
       if (tg && Math.hypot(box.x - c.x, box.y - c.y) < 110){
@@ -619,6 +630,7 @@
         for (let d = 8; d < 40; d += 6) cx.fillRect(c.x + Math.cos(ang)*d - 1, c.y - 20 + Math.sin(ang)*d - 1, 2, 2);
       }
     });
+    if (offer && offer.cp === 'start') drawOffer(offerPos());
     (LV.husks || []).forEach(h => {
       const ax = Math.round(h.x - (EC.HUSK_ART_W - h.w)/2), ay = Math.round(h.y + h.h - EC.HUSK_ART_H);
       if (!p || !im){ cx.fillStyle = h.stun ? '#5c4a52' : '#b03030'; cx.fillRect(h.x, h.y, h.w, h.h); return; }

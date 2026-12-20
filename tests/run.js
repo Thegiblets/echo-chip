@@ -312,7 +312,7 @@ t('goal: standing on the goal platform is detected', () => {
 });
 // Reachability: from the start, can Chip get to the goal? Jump edge: up <= 110 px with horizontal gap <= 100;
 // drop edge: any lower platform with horizontal gap <= 100; ladder: from anything that touches its column within jump reach.
-function reachable(L) {
+function reachable(L, servo) {
   const nodes = L.plats.map(p => ({ x0: p.x, x1: p.x + p.w, y: p.y, goal: p.goal }));
   (L.ladders || []).forEach(l => nodes.push({ x0: l.x, x1: l.x + l.w, y: l.y0, ladder: l }));
   const start = nodes.find(n => n.y === (L.start.y || L.floor) && L.start.x >= n.x0 - 1 && L.start.x <= n.x1) || { x0: 0, x1: L.w, y: L.floor };
@@ -326,12 +326,25 @@ function reachable(L) {
       if (n.ladder) ok = gap(a, n) <= 40 && a.y >= n.ladder.y0 && a.y - 148 <= n.ladder.y1; // can grab the ladder
       else ok = gap(a, n) <= 100 && (n.y >= a.y || a.y - n.y <= 110);
       if (a.ladder && !ok) ok = gap(a, n) <= 40 && Math.abs(n.y - a.y) <= 2;     // ladder top onto adjacent ledge
+      if (servo && !ok) ok = (L.anchors || []).some(an => Math.hypot(Math.max(a.x0 - an.x, 0, an.x - a.x1), Math.max(0, a.y - 66 - an.y)) <= EC.MAG_RANGE   // jump, pull up to a node,
+        && n.y < a.y && n.y >= an.y - 30 && gap(n, { x0: an.x - 100, x1: an.x + 100 }) === 0);                                                // then drift onto a ledge near it
       if (ok) { seen.add(n); q.push(n); }
     }
   }
   return [...seen].some(n => n.goal);
 }
-EC.LEVELS.forEach(L => t('level ' + L.name + ': goal reachable from start', () => { eq(reachable(L), true); }));
+EC.LEVELS.forEach(L => t('level ' + L.name + ': goal reachable from start', () => { eq(reachable(L, true), true); }));
+t('Phase 5: The Scar cannot be climbed without the Servo Arm (graph)', () => { eq(reachable(EC.TOWER, false), false); });
+function scarGateRun(servo) {   // from the y 490 ledge: jump, pull to the node, drift left onto the y 322 roof
+  const L = EC.instLevel(EC.TOWER), b = EC.createBox(L), i = EC.createInput(); b.abil.servo = servo;
+  b.x = 440; b.y = 490 - b.h; b.onGround = true;
+  for (let k = 0; k < 400; k++) { i.releaseAll(); if (b.y + b.h > 318) i.press('pull'); if (k > 20 && b.y + b.h < 330) i.press('left');   // critique 09: no jump needed, the node is in range from a standstill
+    EC.stepBox(b, i, [], L); i.endStep(); if (b.onGround && Math.abs(b.y + b.h - 322) < 0.5) return true; }
+  return false;
+}
+t('Phase 5: Scar servo gate: pulling to the node reaches the roof', () => { eq(scarGateRun(true), true); });
+t('Phase 5: Scar servo gate: same moves without the Servo Arm fail', () => { eq(scarGateRun(false), false); });
+t('Phase 5: The Scar has its hints, servo hint gated on the part', () => { eq(EC.TOWER.hints.length, 4); eq(EC.TOWER.hints.filter(h => h.need === 'servo').length, 1); });
 t('levels: every level has one goal, a background and a name', () => {
   EC.LEVELS.forEach(L => { eq(L.plats.filter(p => p.goal).length, 1, L.name); if (!L.bg || !L.name) throw new Error('missing bg/name'); });
 });
@@ -624,8 +637,18 @@ t('save: reached keeps the highest level', () => { const r = EC.createRun(EC.TOW
     all.forEach(l => { if (!lore.includes(l)) throw new Error('not in lore: ' + l); }); }); }
 const ctx0 = () => ({ level: 0, run: EC.createRun(EC.TOWER) });
 t('story: level start gives the two intro thoughts once', () => { const st = EC.createStory(), c = ctx0();
-  const a = EC.storyEvents(st, c, [{ type: 'levelstart' }]); eq(a.length, 2); eq(a[0].form, 'thought');
-  eq(EC.storyEvents(st, c, [{ type: 'levelstart' }]).length, 0); });
+  const a = EC.storyEvents(st, c, [{ type: 'levelstart' }]).filter(b => b.form === 'thought'); eq(a.length, 2);
+  eq(EC.storyEvents(st, c, [{ type: 'levelstart' }]).filter(b => b.form === 'thought').length, 0); });
+t('Phase 5: every Chapter 1 line appears (intro x4, fragments x3, card, start memory)', () => {
+  const lore = require('fs').readFileSync(require('path').join(__dirname, '..', 'lore', 'LORE_SNIPPETS.md'), 'utf8').replace(/\r/g, '');
+  const ch1 = lore.slice(lore.indexOf('Chapter 1: The Scar', lore.indexOf('Chapter Intro Lines')), lore.indexOf('Chapter 2: The Deeps', lore.indexOf('Chapter Intro Lines')));
+  const intro = ch1.split('\n').filter(l => /^".*"$/.test(l.trim())).map(l => l.trim().slice(1, -1));
+  const have = EC.STORY.intro[0].concat(EC.STORY.zones[0].map(z => z.line));
+  intro.forEach(l => { if (l.length < 40 && !have.includes(l)) throw new Error('missing: ' + l); });
+  eq(EC.STORY.frags[0].length, 3); eq(EC.STORY.cards[0][0], 'THE SCAR'); if (EC.STORY.mono.start.length < 5) throw new Error('start memory'); });
+t('Phase 5: height thoughts fire once each, start memory is offered', () => { const st = EC.createStory(), c = ctx0();
+  eq(EC.storyEvents(st, c, [{ type: 'height', feet: 1200 }])[0].lines[0], 'No uplink. No command chain.'); eq(EC.storyEvents(st, c, [{ type: 'height', feet: 1100 }]).length, 0);
+  const o = EC.storyEvents(st, c, [{ type: 'levelstart' }]).find(b => b.form === 'offer'); eq(o.cp, 'start'); });
 t('story: each fragment gives its own line, once', () => { const st = EC.createStory(), c = ctx0();
   eq(EC.storyEvents(st, c, [{ type: 'frag', index: 1 }])[0].lines[0], EC.STORY.frags[0][1]); eq(EC.storyEvents(st, c, [{ type: 'frag', index: 1 }]).length, 0); });
 t('story: checkpoints offer the checkpoint memory, then queued ones in order, marked seen only when taken', () => { const st = EC.createStory(), c = ctx0();
@@ -635,11 +658,11 @@ t('story: checkpoints offer the checkpoint memory, then queued ones in order, ma
   EC.storyTake(st, a[0].beat); eq(EC.storyEvents(st, c, [{ type: 'checkpoint', index: 1 }])[0].beat.id, 'mono:firstFrag'); });
 t('story: a Voss log offer comes before a queued memory', () => { const st = EC.createStory(), c = ctx0();
   EC.storyEvents(st, c, [{ type: 'frag', index: 0 }]);
-  const a = EC.storyEvents(st, c, [{ type: 'checkpoint', index: 2 }]); eq(a[0].beat.form, 'log'); eq(a[0].beat.id, 'log:log03'); EC.storyTake(st, a[0].beat);
-  eq(EC.storyEvents(st, c, [{ type: 'checkpoint', index: 2 }])[0].beat.id, 'mono:checkpoint'); });
+  const a = EC.storyEvents(st, c, [{ type: 'checkpoint', index: 3 }]); eq(a[0].beat.form, 'log'); eq(a[0].beat.id, 'log:log03'); EC.storyTake(st, a[0].beat);
+  eq(EC.storyEvents(st, c, [{ type: 'checkpoint', index: 3 }])[0].beat.id, 'mono:checkpoint'); });
 t('story: after a log plays, the same beacon offers the next memory', () => { const st = EC.createStory(), c = ctx0();
-  EC.storyEvents(st, c, [{ type: 'wave' }]); const a = EC.storyEvents(st, c, [{ type: 'checkpoint', index: 2 }]); EC.storyTake(st, a[0].beat);
-  const n = EC.storyNextOffer(st, 2); eq(n.cp, 2); eq(n.beat.id, 'mono:checkpoint'); EC.storyTake(st, n.beat); eq(EC.storyNextOffer(st, 2).beat.id, 'mono:wave'); });
+  EC.storyEvents(st, c, [{ type: 'wave' }]); const a = EC.storyEvents(st, c, [{ type: 'checkpoint', index: 3 }]); EC.storyTake(st, a[0].beat);
+  const n = EC.storyNextOffer(st, 3); eq(n.cp, 3); eq(n.beat.id, 'mono:checkpoint'); EC.storyTake(st, n.beat); eq(EC.storyNextOffer(st, 2).beat.id, 'mono:wave'); });
 t('story: all fragments plays its memory at level end, before the card', () => { const st = EC.createStory(), c = ctx0();
   c.run.L.frags.forEach(f => f.got = true); EC.storyEvents(st, c, [{ type: 'frag', index: 2 }]);
   const a = EC.storyEvents(st, c, [{ type: 'goal' }]); eq(a.map(b => b.form).join(), 'memory,card'); eq(a[0].id, 'mono:allFrags'); });
@@ -653,7 +676,7 @@ t('story: level complete plays its card; test room has no story', () => { const 
   eq(EC.storyEvents(st, ctx0(), [{ type: 'goal' }])[0].form, 'card'); eq(EC.storyEvents(st, { level: -1 }, [{ type: 'levelstart' }]).length, 0); });
 t('story: seen beats survive a save round-trip', () => { const st = EC.createStory(), c = ctx0(); EC.storyEvents(st, c, [{ type: 'levelstart' }]);
   c.run.story = st.seen; const sv = EC.parseSave(JSON.stringify(EC.makeSave(0, c.run, {}, null)));
-  eq(EC.storyEvents(EC.createStory(sv.story), c, [{ type: 'levelstart' }]).length, 0); });
+  eq(EC.storyEvents(EC.createStory(sv.story), c, [{ type: 'levelstart' }]).filter(b => b.form === 'thought').length, 0); });
 t('story: spot event fires when a husk first sees Chip', () => { const r = EC.createRun(ARENA), h = r.L.husks[0];
   r.b.x = h.x - 30; r.b.y = h.y + h.h - r.b.h; const ev = EC.stepRun(r, EC.createInput(), []);
   if (!ev.some(e => e.type === 'spot')) throw new Error('no spot'); if (EC.stepRun(r, EC.createInput(), []).some(e => e.type === 'spot')) throw new Error('spot twice'); });
