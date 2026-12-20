@@ -122,8 +122,10 @@
       let a = null, ad = MAG_RANGE, c = null, cd = MAG_RANGE;
       for (const an of level.anchors || []) { const d = Math.hypot(an.x - cx, an.y - cy); if (d < ad) { ad = d; a = an; } }
       for (const cr of level.crates || []) { const d = Math.hypot(cr.x + cr.w / 2 - cx, cr.y + cr.h / 2 - cy); if (d < cd) { cd = d; c = cr; } }
+      let hk = null, hd = MAG_RANGE;   // push only: shove the nearest unstunned husk along its platform
+      if (push) for (const h of level.husks || []) { const d = Math.hypot(h.x + h.w / 2 - cx, h.y + h.h / 2 - cy); if (d < hd) { hd = d; hk = h; } }
       const sign = push ? -MAG_PUSH : 1;
-      if (a && ad <= cd) {
+      if (a && ad <= cd && ad <= hd) {
         const dx = a.x - cx, dy = a.y - cy, d = Math.max(12, ad), f = MAG_STR * (0.55 + 0.45 * d / MAG_RANGE) * sign;
         b.ext += dx / d * f * STEP; b.vy += dy / d * f * STEP;
         b.ext *= MAG_DAMP; b.vy *= MAG_DAMP;
@@ -131,6 +133,10 @@
         if (b.vy < 0) b.onGround = false;
         b.cut = true;   // releasing the pull must not trigger the jump cut
         b.mag = { kind: 'anchor', x: a.x, y: a.y, push };
+      } else if (hk && hd <= cd) {
+        const dx = hk.x + hk.w / 2 - cx, d = Math.max(12, hd);
+        hk.push += Math.sign(dx || 1) * MAG_STR * MAG_PUSH * 0.35 * (1 - d / MAG_RANGE) * STEP;
+        b.mag = { kind: 'husk', x: hk.x + hk.w / 2, y: hk.y + hk.h / 2, push: true };
       } else if (c) {
         const dx = cx - (c.x + c.w / 2), dy = cy - (c.y + c.h / 2), d = Math.max(12, cd), f = MAG_STR * 0.5 * (0.55 + 0.45 * d / MAG_RANGE) * sign;
         c.vx += dx / d * f * STEP; c.vy += dy / d * f * STEP * 0.6; c.vx *= MAG_DAMP; c.vy *= MAG_DAMP;
@@ -175,10 +181,139 @@
     c.parts = (L.parts || []).map(o => Object.assign({}, o, { got: false }));
     c.frags = (L.frags || []).map(o => Object.assign({}, o, { got: false }));
     c.crates = (L.crates || []).map(o => ({ x: o.x, y: o.y, w: 24, h: 24, vx: 0, vy: 0, sx: o.x, sy: o.y }));
+    c.husks = (L.husks || []).map(o => makeHusk(L, o));
+    c.blocks = (L.blocks || []).map(o => Object.assign({}, o, { broken: false }));
+    c.checkpoints = (L.checkpoints || []).map(o => Object.assign({}, o));
     return c;
   }
   // Put crates back where the level placed them (on death/respawn — no softlocks).
   function resetCrates(level) { for (const c of level.crates || []) { c.x = c.sx; c.y = c.sy; c.vx = 0; c.vy = 0; } }
+  // ======== Phase 3: husks, wave, breakables, checkpoints, death loop, ghost, save (spec phase-3) ========
+  const HUSK_W = 18, HUSK_H = 14, HUSK_ART_W = 26, HUSK_ART_H = 21;   // hitbox inset 4 px each side, 7 px off the top
+  const HUSK_PATROL = 40, HUSK_CHASE = 64, HUSK_SIGHT_X = 140, HUSK_SIGHT_Y = 40, STUN_STEPS = 90;
+  const WAVE_COST = 34, WAVE_CD = 72, WAVE_SPEED = 400, WAVE_R_WEAK = 60, WAVE_R_FULL = 105, WAVE_KICK = 130, REFUND = 12;
+  const DEATH_STEPS = 36, GHOST_MAX = 60 * 120;
+  // Husk spawn {x, y}: x = hitbox centre, y = surface it stands on. Patrols that surface's span.
+  function makeHusk(L, o) {
+    const p = (L.plats || []).find(p => Math.abs(p.y - o.y) < 1 && o.x >= p.x && o.x <= p.x + p.w);
+    const x0 = p ? p.x : 0, x1 = p ? p.x + p.w : L.w;
+    const x = o.x - HUSK_W / 2, y = o.y - HUSK_H;
+    return { x, y, w: HUSK_W, h: HUSK_H, hx: x, hy: y, dir: -1, stun: 0, push: 0, x0, x1: x1 - HUSK_W, sees: false };
+  }
+  function resetHusks(level) { for (const h of level.husks || []) { h.x = h.hx; h.y = h.hy; h.dir = -1; h.stun = 0; h.push = 0; } }
+  function stepHusks(level, b) {
+    for (const h of level.husks || []) {
+      if (h.stun > 0) { h.stun--; h.push = 0; continue; }
+      const cx = b.x + b.w / 2, hx = h.x + h.w / 2;
+      h.sees = Math.abs(cx - hx) < HUSK_SIGHT_X && Math.abs((b.y + b.h) - (h.y + h.h)) < HUSK_SIGHT_Y;
+      if (h.sees) h.dir = Math.sign(cx - hx) || h.dir;
+      h.x += h.dir * (h.sees ? HUSK_CHASE : HUSK_PATROL) * STEP + h.push * STEP; h.push *= 0.85;
+      if (h.x <= h.x0) { h.x = h.x0; if (!h.sees) h.dir = 1; }
+      if (h.x >= h.x1) { h.x = h.x1; if (!h.sees) h.dir = -1; }
+    }
+  }
+  function huskKills(b, level) { return (level.husks || []).some(h => h.stun <= 0 && overlaps(b, h)); }
+  // ---- Run: one attempt at a level, with death/respawn. opts: { abil, deaths, cp, fragsGot } ----
+  function createRun(L, opts) {
+    opts = opts || {};
+    const level = instLevel(L);
+    (opts.fragsGot || []).forEach(i => { if (level.frags[i]) level.frags[i].got = true; });
+    (level.parts || []).forEach(p => { if (opts.abil && opts.abil[p.kind]) p.got = true; });   // owned parts don't respawn
+    const run = { L: level, cp: opts.cp == null ? -1 : opts.cp, deaths: opts.deaths || 0, waves: [], waveCd: 0,
+      rec: [], ghost: [], ghostI: 0, dead: 0, emptyFlash: 0, b: null, abil: Object.assign({ shard: false, servo: false, capacitor: false }, opts.abil) };
+    spawn(run);
+    return run;
+  }
+  function spawnPoint(run) {
+    const c = run.L.checkpoints[run.cp];
+    return c ? { x: c.x - CHIP_W / 2, y: c.y } : { x: run.L.start ? run.L.start.x : 40, y: run.L.start && run.L.start.y || run.L.floor };
+  }
+  function spawn(run) {
+    const sp = spawnPoint(run), b = createBox(run.L);
+    b.x = sp.x; b.y = sp.y - CHIP_H; b.abil = run.abil;
+    run.b = b; run.waves = []; run.waveCd = 0; run.ghostI = 0;
+    resetHusks(run.L); resetCrates(run.L);
+  }
+  function solidsFor(run, staticSolids) {
+    return (staticSolids || []).concat(run.L.crates, run.L.blocks.filter(k => !k.broken));
+  }
+  function fireWave(run) {
+    const b = run.b;
+    if (run.waveCd > 0 || run.dead > 0) return null;
+    if (b.energy < WAVE_COST) { run.emptyFlash = 10; return 'empty'; }
+    b.energy -= WAVE_COST; b.regenT = EN_DELAY; run.waveCd = WAVE_CD;
+    const w = { x: b.x + b.w / 2, y: b.y + b.h / 2, r: 6, max: b.abil.capacitor ? WAVE_R_FULL : WAVE_R_WEAK, refund: 0, hit: [] };
+    if (!b.onGround) b.vy -= WAVE_KICK;
+    run.waves.push(w); return w;
+  }
+  function refund(run, w) { const g = Math.min(REFUND, WAVE_COST - w.refund); if (g > 0) { w.refund += g; run.b.energy = Math.min(EN_MAX, run.b.energy + g); } }
+  function stepWaves(run, ev) {
+    for (const w of run.waves) {
+      w.r = Math.min(w.max, w.r + WAVE_SPEED * STEP);
+      for (const h of run.L.husks) {
+        if (w.hit.includes(h)) continue;
+        if (Math.hypot(h.x + h.w / 2 - w.x, h.y + h.h / 2 - w.y) < w.r + 6) {
+          w.hit.push(h); const fresh = h.stun <= 0; h.stun = STUN_STEPS;
+          if (fresh) { refund(run, w); ev.push({ type: 'stun' }); }   // re-stunning pays nothing (no free-energy loop)
+        }
+      }
+      for (const k of run.L.blocks) {
+        if (k.broken) continue;
+        const nx = Math.max(k.x, Math.min(w.x, k.x + k.w)), ny = Math.max(k.y, Math.min(w.y, k.y + k.h));
+        if (Math.hypot(nx - w.x, ny - w.y) < w.r) { k.broken = true; refund(run, w); ev.push({ type: 'break', block: k }); }
+      }
+    }
+    run.waves = run.waves.filter(w => w.r < w.max);
+  }
+  function touchCheckpoint(run) {
+    const b = run.b, cx = b.x + b.w / 2, feet = b.y + b.h;
+    for (let i = run.cp + 1; i < run.L.checkpoints.length; i++) {
+      const c = run.L.checkpoints[i];
+      if (Math.abs(cx - c.x) < 14 && feet >= c.y - 18 && feet <= c.y + 2) { run.cp = i; run.rec = []; run.ghost = []; return i; }   // beacon height; ghost restarts here
+    }
+    return -1;
+  }
+  function die(run, cause) {
+    run.deaths++; run.dead = DEATH_STEPS; run.ghost = run.rec; run.rec = []; run.waves = [];
+    return { type: 'death', cause };
+  }
+  // One fixed step of play. Returns events: death, respawn, part, frag, checkpoint, stun, break, goal, wave, empty.
+  function stepRun(run, input, staticSolids) {
+    const ev = [], L = run.L;
+    if (run.emptyFlash > 0) run.emptyFlash--;
+    if (run.dead > 0) { if (--run.dead === 0) { spawn(run); ev.push({ type: 'respawn' }); } return ev; }
+    if (run.waveCd > 0) run.waveCd--;
+    if (input.pressed('wave')) { const w = fireWave(run); if (w === 'empty') ev.push({ type: 'empty' }); else if (w) ev.push({ type: 'wave', wave: w }); }
+    const solids = solidsFor(run, staticSolids);
+    stepCrates(L, solids);
+    stepBox(run.b, input, solids, L);
+    stepHusks(L, run.b);
+    stepWaves(run, ev);
+    const b = run.b;
+    if (run.rec.length < GHOST_MAX) run.rec.push({ x: b.x, y: b.y, facing: b.facing, vx: b.vx, vy: b.vy, onGround: b.onGround, climb: !!b.climb, mag: !!b.mag });
+    if (run.ghost.length) run.ghostI++;
+    collect(b, L).forEach(e => { ev.push(e); if (e.type === 'frag') b.energy = EN_MAX; });
+    const cp = touchCheckpoint(run); if (cp >= 0) ev.push({ type: 'checkpoint', index: cp });
+    if (huskKills(b, L)) ev.push(die(run, 'husk'));
+    else if (L.hazard && b.onGround && b.y + b.h >= L.floor - 0.5) ev.push(die(run, 'hazard'));
+    else if (atGoal(b, L)) ev.push({ type: 'goal' });
+    return ev;
+  }
+  // ---- Save (D15) ----
+  const SAVE_KEY = 'echochip.save.v1';
+  function makeSave(levelIdx, run, fragsByLevel) {
+    const frags = Object.assign({}, fragsByLevel);
+    frags[levelIdx] = run.L.frags.map((f, i) => f.got ? i : -1).filter(i => i >= 0);
+    return { v: 1, level: levelIdx, checkpoint: run.cp, abil: Object.assign({}, run.abil), deaths: run.deaths, frags };
+  }
+  function parseSave(str) {
+    try {
+      const d = JSON.parse(str);
+      if (!d || d.v !== 1 || !Number.isInteger(d.level) || d.level < 0 || d.level >= LEVELS.length) return null;
+      if (!Number.isInteger(d.checkpoint) || !Number.isInteger(d.deaths) || !d.abil || !d.frags || typeof d.abil !== 'object' || typeof d.frags !== 'object') return null;
+      return d;
+    } catch (e) { return null; }
+  }
   // ---- Vertical camera: deadzone in the middle band, looks up more than down, clamped to level ----
   const CAM_TOP = 110, CAM_BOT = 190;     // Chip's screen-space y (centre) stays in [CAM_TOP, CAM_BOT]
   function stepCamera(camY, b, level) {
@@ -199,6 +334,8 @@
     { x: 112, y: 131, w: 112, goal: 1 },                                              // top of the scaffold
   ],
   parts: [{ kind: 'shard', x: 418, y: 1232 }, { kind: 'servo', x: 300, y: 652 }],
+  husks: [{ x: 300, y: 1552 }, { x: 170, y: 751 }, { x: 330, y: 322 }],
+  checkpoints: [{ x: 260, y: 1185 }, { x: 250, y: 665 }, { x: 160, y: 238 }],
   frags: [{ x: 440, y: 1000 }, { x: 110, y: 566 }, { x: 160, y: 225 }],
   anchors: [{ x: 470, y: 330 }],
   };
@@ -210,7 +347,9 @@
     { x: 32, y: 958, w: 246 }, { x: 50, y: 825, w: 210 }, { x: 282, y: 825, w: 218 },
     { x: 32, y: 690, w: 246 }, { x: 282, y: 560, w: 243 }, { x: 40, y: 468, w: 238 },
     { x: 325, y: 458, w: 85 }, { x: 328, y: 165, w: 36, goal: 1 },
-  ], ladders: [
+  ], husks: [{ x: 420, y: 1090 }, { x: 360, y: 825 }],
+  checkpoints: [{ x: 200, y: 958 }, { x: 330, y: 560 }],
+  ladders: [
     { x: 100, w: 25, y0: 1248, y1: 1372 }, { x: 432, w: 23, y0: 958, y1: 1090 }, { x: 100, w: 25, y0: 825, y1: 958 },
     { x: 430, w: 25, y0: 560, y1: 825 }, { x: 375, w: 23, y0: 330, y1: 458 }, { x: 333, w: 25, y0: 165, y1: 330 },
   ] };
@@ -223,7 +362,9 @@
     { x: 305, y: 747, w: 255 }, { x: 250, y: 680, w: 55, beam: 1 }, { x: 0, y: 605, w: 240 },
     { x: 250, y: 535, w: 55, beam: 1 }, { x: 315, y: 465, w: 245 }, { x: 230, y: 390, w: 60, beam: 1 },
     { x: 0, y: 310, w: 190, goal: 1 },
-  ], ladders: [
+  ], husks: [{ x: 420, y: 1030 }, { x: 140, y: 605 }],
+  checkpoints: [{ x: 120, y: 903 }, { x: 420, y: 465 }],
+  ladders: [
     { x: 505, w: 20, y0: 1030, y1: 1135 }, { x: 37, w: 20, y0: 1195, y1: 1295 }, { x: 37, w: 20, y0: 903, y1: 1005 },
     { x: 505, w: 20, y0: 747, y1: 830 }, { x: 37, w: 20, y0: 605, y1: 700 }, { x: 505, w: 18, y0: 465, y1: 560 },
     { x: 37, w: 18, y0: 310, y1: 400 },
@@ -231,7 +372,8 @@
   // ---- Test room (debug key 0): goal ledge 180 px up — out of double-jump reach, anchor above it ----
   const TESTROOM = { name: 'TEST ROOM', bg: null, beam: 'steel', w: 560, h: 300, floor: 280, start: { x: 40 },
     plats: [{ x: 400, y: 100, w: 100, goal: 1, beam: 1 }], anchors: [{ x: 450, y: 50 }], crates: [{ x: 200, y: 256 }],
-    parts: [{ kind: 'servo', x: 120, y: 268 }], frags: [{ x: 300, y: 250 }, { x: 470, y: 88 }] };
+    parts: [{ kind: 'servo', x: 120, y: 268 }], frags: [{ x: 300, y: 250 }, { x: 470, y: 88 }, { x: 550, y: 268 }],
+    husks: [{ x: 300, y: 280 }], checkpoints: [{ x: 160, y: 280 }], blocks: [{ x: 520, y: 240, w: 20, h: 40 }] };   // block hides a fragment
   const LEVELS = [TOWER, FOUNDRY, TOWERS];
   // Standing on the goal platform?
   function atGoal(b, level) {
@@ -332,7 +474,8 @@
   function noteHz(n) { return 440 * Math.pow(2, (n - 69) / 12); }
 
   const EC = { W, H, STEP, MAX_STEPS, advance, KEYMAP, ACTIONS, createInput, magnetHalf,
-    GRAVITY, RUN_SPEED, JUMP_VEL, FLOOR_Y, createBox, stepBox, DJUMP_VEL, JUMP_CUT, COYOTE, BUFFER, MAX_FALL, stepCamera, CAM_TOP, CAM_BOT, TOWER, FOUNDRY, TOWERS, LEVELS, TESTROOM, atGoal, stepMagnet, stepCrates, resetCrates, collect, shardTarget, instLevel, PART_TEXT,
+    GRAVITY, RUN_SPEED, JUMP_VEL, FLOOR_Y, createBox, stepBox, DJUMP_VEL, JUMP_CUT, COYOTE, BUFFER, MAX_FALL, stepCamera, CAM_TOP, CAM_BOT, TOWER, FOUNDRY, TOWERS, LEVELS, TESTROOM, makeHusk, resetHusks, stepHusks, huskKills, createRun, spawn, fireWave, stepWaves, touchCheckpoint, stepRun, solidsFor, makeSave, parseSave, SAVE_KEY,
+    HUSK_W, HUSK_H, HUSK_ART_W, HUSK_ART_H, STUN_STEPS, WAVE_COST, WAVE_CD, WAVE_R_WEAK, WAVE_R_FULL, REFUND, DEATH_STEPS, atGoal, stepMagnet, stepCrates, resetCrates, collect, shardTarget, instLevel, PART_TEXT,
     MAG_RANGE, MAG_STR, EN_MAX, EN_DRAIN, EN_REGEN, EN_DELAY, CLIMB_SPEED, CHIP_W, CHIP_H, overlaps, STREET, buildSolids,
     BOOT_LINES, BOOT_RESULT, OPENING, SCENE_LEN, LINE_STEPS, createDirector, stepDirector, bootView, loadProgress, openingView, noteHz, chipFrame, lineLen, VID_STEPS, IMPACT_AT };
   if (typeof module !== 'undefined' && module.exports) module.exports = EC;

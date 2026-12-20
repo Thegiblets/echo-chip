@@ -111,6 +111,7 @@
   }
   const sfx = {
     blip: () => ac && tone(1320, ac.currentTime, 0.04, 'square', 0.15),
+    wave: () => { if (!ac) return; const t = ac.currentTime; tone(180, t, 0.3, 'sine', 0.35, 900); noise(t, 0.15, 0.15); },
     ok:   () => ac && tone(880, ac.currentTime, 0.08, 'square', 0.15, 1760),
     bad:  () => ac && tone(220, ac.currentTime, 0.25, 'sawtooth', 0.2, 110),
     coin: () => { if (!ac) return; const t = ac.currentTime; tone(988, t, 0.08, 'square', 0.2); tone(1319, t+0.08, 0.3, 'square', 0.2); },
@@ -142,14 +143,15 @@
   }
 
   // ---- Scenes ----
-  const dir = EC.createDirector();
+  const dir = EC.createDirector(); let hasSave = false;
   const rain = Array.from({length: 90}, () => ({x: Math.random()*EC.W, y: Math.random()*EC.H, v: 4+Math.random()*4}));
   let lastBoot = 0, lastChars = -1, lastLine = -1, shake = 0;
   function enter(scene){
     if (scene === 'boot'){ sfx.coin(); lastBoot = 0; }
-    if (scene === 'title'){ playMusic('title'); showVid(null); }
+    if (scene === 'title'){ playMusic('title'); showVid(null); hasSave = !!readSave(); }
+    if (scene === 'opening' && hasSave){ dir.scene = 'game'; dir.t = 0; scene = 'game'; }   // continue skips the opening
     if (scene === 'opening'){ playMusic('drone'); lastLine = -1; }
-    if (scene === 'game'){ playMusic(null); showVid(null); document.body.classList.add('ingame'); }
+    if (scene === 'game'){ playMusic(null); showVid(null); document.body.classList.add('ingame'); if (hasSave) continueGame(); else { clearSave(); loadLevel(0); } }
   }
   function anyStart(){ return input.pressed('jump') || input.pressed('pause') || input.pressed('wave') || input.pressed('push') || input.pressed('pull') || tapped; }
   let tapped = false;
@@ -164,21 +166,33 @@
     }
     tapped = false;
     if (input.pressed('pause')) paused = !paused;
-    if (input.pressed('restart')) loadLevel(LV.name === 'TEST ROOM' ? -1 : lvIdx);
+    if (input.pressed('restart')){ keepFrags(); loadLevel(lvIdx, { cp: run.cp }); }   // retry from the current checkpoint, keep progress
     if (card > 0){ card--; input.endStep(); return; }
     if (!paused){
-      EC.stepCrates(LV, solids); EC.stepBox(box, input, solids.concat(LV.crates), LV); camY = EC.stepCamera(camY, box, LV); stepCount++; gameT++;
+      EC.stepRun(run, input, solids).forEach(onEvent);
+      box = run.b; LV = run.L;
+      if (run.dead === 0) camY = EC.stepCamera(camY, box, LV);
       if (box.mag && !wasMag) sfx.blip(); wasMag = !!box.mag;
-      if (box.energy <= 0.5 && (input.down('pull') || input.down('push')) && box.abil.servo) emptyFlash = 10;
-      EC.collect(box, LV).forEach(ev => {
-        if (ev.type === 'part'){ const T = EC.PART_TEXT[ev.kind]; sfx.coin(); bark = { sys: T.sys, line: T.bark, t: 200 }; }
-        else { sfx.ok(); box.energy = EC.EN_MAX; }
-      });
-      if (bark) { if (--bark.t <= 0) bark = null; } if (emptyFlash > 0) emptyFlash--;
-      if (LV.hazard && box.onGround && box.y + box.h >= LV.floor - 0.5){ sfx.bad(); box = newBox(); EC.resetCrates(LV); camY = LV.h - EC.H; } // Phase 3 replaces with death/checkpoint
-      if (EC.atGoal(box, LV)){ sfx.coin(); loadLevel(lvIdx + 1); }
-      husk.x += husk.dir * 0.4; if (husk.x < 210 || husk.x > 350) husk.dir *= -1; }
+      if (box.energy <= 0.5 && (input.down('pull') || input.down('push')) && box.abil.servo) run.emptyFlash = 10;
+      if (bark && --bark.t <= 0) bark = null;
+      stepCount++; gameT++;
+    }
     input.endStep();
+  }
+  // Game events from EC.stepRun -> sound, captions, saving, level flow.
+  function onEvent(ev){
+    switch (ev.type){
+      case 'part': { const T = EC.PART_TEXT[ev.kind]; sfx.coin(); bark = { sys: T.sys, line: T.bark, t: 200 }; save(); break; }
+      case 'frag': sfx.ok(); save(); break;
+      case 'checkpoint': sfx.ok(); bark = { sys: 'CHECKPOINT', t: 90 }; save(); break;
+      case 'wave': sfx.wave(); break;
+      case 'empty': sfx.bad(); break;
+      case 'stun': sfx.blip(); break;
+      case 'break': sfx.impact(); break;
+      case 'death': sfx.bad(); deathFlash = 30; save(); break;
+      case 'respawn': box = run.b; camY = Math.min(Math.max(box.y - 150, 0), LV.h - EC.H); break;
+      case 'goal': sfx.coin(); keepFrags(); loadLevel(lvIdx + 1); break;
+    }
   }
   function sceneSfx(){
     if (dir.scene === 'boot'){
@@ -251,6 +265,8 @@
         if ((t>>5)&1) txt('PRESS START', EC.W/2, 200, P.pale, 16, 'center');
         txt('JUMP / ENTER / TAP', EC.W/2, 216, P.slate, 8, 'center');
       }
+      if (hasSave){ cx.fillStyle = 'rgba(0,0,0,0.55)'; cx.fillRect(170, 228, 220, 24);
+        txt('START = CONTINUE    N = NEW GAME', EC.W/2, 243, P.amber, 8, 'center'); }
       txt('(C) 1987 VOSS-DYNE        CREDIT 01', EC.W/2, 288, P.slate, 8, 'center');
     }
     if (dir.scene === 'opening'){
@@ -275,21 +291,39 @@
   // ---- Level: the tower (one tall background, camera scrolls vertically) ----
   const PR = window.EC_PROPS || {};
   let camY = 0, showBoxes = false, ended = false;
-  let bark = null, wasMag = false, emptyFlash = 0;
-  function newBox(){ const abil = box ? box.abil : null, b = EC.createBox(LV); if (abil) b.abil = abil; return b; }   // abilities carry over
-  function loadLevel(i){
-    if (i >= EC.LEVELS.length){ ended = true; card = 1e9; return; }   // Sky Lab not built yet
-    lvIdx = i; LV = EC.instLevel(i < 0 ? EC.TESTROOM : EC.LEVELS[i]); ended = false;
-    solids = LV.props ? EC.buildSolids(EC.STREET, PR, LV.floor) : [];
-    box = newBox(); camY = LV.h - EC.H; card = i < 0 ? 0 : 150; bark = null;
+  let bark = null, wasMag = false, deathFlash = 0, run = null, fragsSaved = {};
+  // ---- Save (D15): localStorage, written on checkpoint / pickup / fragment / death / level change ----
+  function readSave(){ try { return EC.parseSave(localStorage.getItem(EC.SAVE_KEY)); } catch (e) { return null; } }
+  function save(){
+    if (!run || lvIdx < 0 || dir.scene !== 'game') return;   // only real play writes the save
+    try { localStorage.setItem(EC.SAVE_KEY, JSON.stringify(EC.makeSave(lvIdx, run, fragsSaved))); } catch (e) {}
   }
-  loadLevel(0);
+  function clearSave(){ try { localStorage.removeItem(EC.SAVE_KEY); } catch (e) {} fragsSaved = {}; }
+  function loadLevel(i, opts){
+    if (i >= EC.LEVELS.length){ ended = true; card = 1e9; return; }   // Sky Lab not built yet
+    opts = opts || {};
+    const abil = opts.abil || (run ? run.abil : undefined), deaths = opts.deaths != null ? opts.deaths : (run ? run.deaths : 0);
+    lvIdx = i; ended = false;
+    run = EC.createRun(i < 0 ? EC.TESTROOM : EC.LEVELS[i], { abil, deaths, cp: opts.cp, fragsGot: fragsSaved[i] });
+    LV = run.L; box = run.b;
+    solids = LV.props ? EC.buildSolids(EC.STREET, PR, LV.floor) : [];
+    camY = Math.min(Math.max(box.y - 150, 0), LV.h - EC.H); card = i < 0 || opts.cp >= 0 ? 0 : 150; bark = null;
+    save();
+  }
+  function keepFrags(){ if (lvIdx >= 0) fragsSaved[lvIdx] = run.L.frags.map((f, i) => f.got ? i : -1).filter(i => i >= 0); }
+  function continueGame(){
+    const d = readSave(); if (!d) return loadLevel(0);
+    fragsSaved = d.frags; loadLevel(d.level, { abil: d.abil, deaths: d.deaths, cp: d.checkpoint });
+  }
+  loadLevel(0);   // something to draw before the game scene starts (replaced on entering the game)
   addEventListener('keydown', e => {
     if (e.code === 'KeyH') showBoxes = !showBoxes;
     const n = ['Digit1','Digit2','Digit3'].indexOf(e.code); if (n >= 0 && dir.scene === 'game') loadLevel(n);   // debug warp
     if (e.code === 'Digit0' && dir.scene === 'game') loadLevel(-1);                                              // test room
-    if (e.code === 'F1'){ e.preventDefault(); box.abil.servo = !box.abil.servo; }                                // debug: toggle Servo Arm
-    if (e.code === 'F2'){ e.preventDefault(); box.abil.shard = !box.abil.shard; }                                // debug: toggle Shard Sense
+    if (e.code === 'F1'){ e.preventDefault(); run.abil.servo = !run.abil.servo; }                                // debug: toggle Servo Arm
+    if (e.code === 'F2'){ e.preventDefault(); run.abil.shard = !run.abil.shard; }                                // debug: toggle Shard Sense
+    if (e.code === 'F3'){ e.preventDefault(); run.abil.capacitor = !run.abil.capacitor; }                        // debug: toggle full wave
+    if (e.code === 'KeyN' && dir.scene === 'title' && hasSave){ clearSave(); hasSave = false; sfx.bad(); }      // new game
   });   // debug: show platforms/hitboxes
   function prop(k, i, x){ const p = PR[k], im = IMG['prop_'+k]; if (!p || !im) return;
     cx.drawImage(im, i*p.w, 0, p.w, p.h, Math.round(x), LV.floor - p.h + 1, p.w, p.h); }
@@ -309,7 +343,6 @@
       cx.strokeStyle = '#3cf'; (LV.ladders || []).forEach(l => cx.strokeRect(l.x+.5, l.y0+.5, l.w, l.y1-l.y0));
       cx.strokeStyle = '#f33'; solids.forEach(r => cx.strokeRect(r.x+.5, r.y+.5, r.w, r.h)); }
   }
-  const husk = { x: 300, dir: -1 };
   // ---- Phase 2 drawing: anchors, crates, pickups, fragments, magnet beam ----
   function drawMagnetWorld(){
     const pulse = 0.5 + 0.5*Math.sin(gameT/8);
@@ -340,12 +373,13 @@
   }
   function drawHud(){
     if (box.abil.servo){   // energy bar
-      const x = EC.W - 74, y = 6, flash = emptyFlash && (gameT>>2)&1;
+      const x = EC.W - 74, y = 6, flash = run.emptyFlash && (gameT>>2)&1;
       cx.fillStyle = '#1e232b'; cx.fillRect(x, y, 68, 6); cx.fillStyle = flash ? '#b03030' : box.energy < 34 ? '#8a5a20' : '#5ae6f0';
       cx.fillRect(x+1, y+1, Math.round(66*box.energy/EC.EN_MAX), 4); txt('EN', x-12, y+6, '#6f8fb0');
     }
     const fr = LV.frags || [];
     if (fr.length) txt('◆ ' + fr.filter(f => f.got).length + '/' + fr.length, EC.W - 74, 22, '#5ae6f0');
+    txt('LOST ' + run.deaths, EC.W - 74, 34, '#b03030');
     const tg = EC.shardTarget(box, LV);
     if (tg && (tg.y - camY < 8 || tg.y - camY > EC.H - 8)){   // Shard Sense: arrow at the screen edge toward an off-screen fragment
       const ccx = box.x + box.w/2, ccy = box.y + box.h/2 - camY, ang = Math.atan2(tg.y - camY - ccy, tg.x - ccx);
@@ -363,11 +397,42 @@
   function drawProps(){
     if (!LV.props) return;
     EC.STREET.forEach(o => prop(o.k, o.i, o.x));
-    const p = PR.husk, im = IMG.prop_husk; if (!p || !im) return;
-    const f = Math.floor(gameT / 8) % p.n;
-    cx.save(); cx.translate(Math.round(husk.x), LV.floor - p.h + 1);
-    if (husk.dir < 0){ cx.scale(-1, 1); cx.translate(-p.w, 0); }  // art faces right
-    cx.drawImage(im, f*p.w, 0, p.w, p.h, 0, 0, p.w, p.h); cx.restore();
+  }
+  // ---- Phase 3 drawing: husks, blocks, checkpoints, waves, ghost ----
+  function drawHazards(){
+    const p = PR.husk, im = IMG.prop_husk;
+    (LV.blocks || []).forEach(k => { if (k.broken) return;   // cracked concrete: breaks to a wave
+      cx.fillStyle = '#3a4452'; cx.fillRect(k.x, k.y, k.w, k.h); cx.fillStyle = '#1e232b'; cx.fillRect(k.x+2, k.y+2, k.w-4, k.h-4);
+      cx.strokeStyle = '#8a96a6'; cx.beginPath(); cx.moveTo(k.x+4, k.y+3); cx.lineTo(k.x+k.w/2, k.y+k.h/2); cx.lineTo(k.x+k.w-5, k.y+k.h-6);
+      cx.moveTo(k.x+k.w/2, k.y+k.h/2); cx.lineTo(k.x+3, k.y+k.h-4); cx.stroke(); });
+    (LV.checkpoints || []).forEach((c, i) => {   // beacon: grey post, amber light when active; pulses toward fragments (D8)
+      const on = i <= run.cp, pulse = 0.5 + 0.5*Math.sin(gameT/10);
+      cx.fillStyle = '#3a4452'; cx.fillRect(c.x-1, c.y-18, 3, 18); cx.fillStyle = on ? '#e0a040' : '#1e232b'; cx.fillRect(c.x-3, c.y-23, 7, 6);
+      if (on){ cx.fillStyle = `rgba(224,160,64,${0.2*pulse})`; cx.fillRect(c.x-8, c.y-28, 17, 16); }
+      const tg = (LV.frags || []).filter(f => !f.got).sort((a, b) => Math.hypot(a.x-c.x, a.y-c.y) - Math.hypot(b.x-c.x, b.y-c.y))[0];
+      if (tg && Math.hypot(box.x - c.x, box.y - c.y) < 110){
+        const ang = Math.atan2(tg.y - (c.y-20), tg.x - c.x); cx.fillStyle = `rgba(90,230,240,${0.3+0.5*pulse})`;
+        for (let d = 8; d < 40; d += 6) cx.fillRect(c.x + Math.cos(ang)*d - 1, c.y - 20 + Math.sin(ang)*d - 1, 2, 2);
+      }
+    });
+    (LV.husks || []).forEach(h => {
+      const ax = Math.round(h.x - (EC.HUSK_ART_W - h.w)/2), ay = Math.round(h.y + h.h - EC.HUSK_ART_H);
+      if (!p || !im){ cx.fillStyle = h.stun ? '#5c4a52' : '#b03030'; cx.fillRect(h.x, h.y, h.w, h.h); return; }
+      const f = h.stun ? 0 : Math.floor(gameT / (h.sees ? 5 : 8)) % p.n;
+      cx.save(); cx.translate(ax, ay); if (h.dir < 0){ cx.scale(-1, 1); cx.translate(-p.w, 0); }   // art faces right
+      if (h.stun){ cx.globalAlpha = 0.55; cx.filter = 'grayscale(1)'; }
+      cx.drawImage(im, f*p.w, 0, p.w, p.h, 0, 0, p.w, p.h); cx.restore(); cx.filter = 'none'; cx.globalAlpha = 1;
+      if (h.stun && (gameT>>3)&1){ cx.fillStyle = '#5ae6f0'; cx.fillRect(h.x+4, h.y-6, 2, 2); cx.fillRect(h.x+12, h.y-8, 2, 2); }
+    });
+    run.waves.forEach(w => { cx.strokeStyle = `rgba(90,230,240,${1 - w.r / w.max})`; cx.lineWidth = 2; cx.beginPath(); cx.arc(w.x, w.y, w.r, 0, Math.PI*2); cx.stroke(); cx.lineWidth = 1; });
+  }
+  function drawGhost(){   // D9: last failed run, translucent
+    const C = window.EC_CHIP, r = run.ghost[run.ghostI];
+    if (!r || !C || !IMG.chip) return;
+    const fake = { vx: r.vx, vy: r.vy, onGround: r.onGround, climb: r.climb ? {} : null, mag: r.mag ? {} : null };
+    const f = EC.chipFrame(fake, { down: () => false }, C.anims, gameT);
+    cx.save(); cx.globalAlpha = 0.3; cx.translate(Math.round(r.x + 7), Math.round(r.y + 30)); cx.scale(r.facing, 1);
+    cx.drawImage(IMG.chip, f.index*C.cw, 0, C.cw, C.ch, -(C.cw>>1), -C.ch, C.cw, C.ch); cx.restore();
   }
 
   function drawCard(){
@@ -394,14 +459,16 @@
     if (dir.scene !== 'game') return drawScene();
     cx.fillStyle = '#0d1626'; cx.fillRect(0,0,EC.W,EC.H);
     cx.save(); cx.translate(0, -Math.round(camY));
-    drawTower(); drawProps(); drawMagnetWorld(); drawChip();
+    drawTower(); drawProps(); drawHazards(); drawMagnetWorld(); drawGhost();
+    if (run.dead === 0 || (gameT>>2)&1) drawChip();
     if (showBoxes){ cx.strokeStyle = '#ff0'; cx.strokeRect(Math.round(box.x)+.5, Math.round(box.y)+.5, box.w, box.h); }
     cx.restore();
     cx.fillStyle = 'rgba(13,22,38,0.25)'; cx.fillRect(0,0,EC.W,EC.H); // noir grade
     drawRain(1);
     cx.fillStyle = '#6f8fb0'; cx.font = '8px monospace';
     const held = EC.ACTIONS.filter(a => input.down(a)).join(' ');
-    cx.fillText(`steps/s ${sps}  ${held}   ${LV.name}  height ${Math.max(0, Math.round((LV.floor - box.y - box.h)/10))} m   H: boxes  1-3/0: warp  F1/F2: abilities`, 4, 10);
+    cx.fillText(`steps/s ${sps}  ${held}   ${LV.name}  height ${Math.max(0, Math.round((LV.floor - box.y - box.h)/10))} m   H 1-3/0 F1-F3`, 4, 10);
+    if (deathFlash > 0){ cx.fillStyle = `rgba(176,48,48,${deathFlash/60})`; cx.fillRect(0, 0, EC.W, EC.H); deathFlash--; }
     drawHud();
     if (card > 0) drawCard();
     if (paused){ cx.fillStyle = '#c9d6e3'; cx.fillText('PAUSED', EC.W/2-14, EC.H/2); }

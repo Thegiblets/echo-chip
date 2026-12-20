@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### 2026-12-20 — Phase 3: husks, wave, checkpoints, ghost, save (spec: `docs/specs/phase-3.md`)
+- Husks: platform patrol + charge on sight, 18×14 inset hitbox (D5), one-hit kill; Servo push shoves them.
+- Wave (Z): 34 energy, 1.2 s cooldown, weak 60 px / full 105 px (Capacitor Lattice); stuns 1.5 s, breaks cracked blocks, refunds 12 per fresh hit capped at 34 (D6).
+- Death loop: freeze + flash, respawn at last checkpoint, husks/crates reset, LOST counter; checkpoints light up and point toward fragments (D8); ghost of the last failed run (D9).
+- Save (D15): localStorage `echochip.save.v1`; title CONTINUE / N new game; R retries from the checkpoint keeping progress.
+- `EC.createRun` / `EC.stepRun` now own the play loop; page handles events only. Husks + checkpoints placed in all levels; test room gets a husk, checkpoint and a cracked block hiding a fragment. F3 toggles the full wave.
+- Gemini critique 05: accepted 6 (nearest push target, ghost restarts at checkpoint, null save fields, R keeps progress, beacon-height trigger, no refund for re-stun); rejected pushing stunned husks (spec: stunned = frozen) and 4 px sight band (40 px lets husks notice a jumping Chip).
+- Tests: 97 passing. Pending: manual reload-resume check.
+
 ### 2026-12-20 — Phase 2: Servo Arm, energy, crates, pickups, Shard Sense (spec: `docs/specs/phase-2.md`)
 - Servo Arm: C pull / X push to the nearest anchor (170 px) or crate; momentum carries; beam drawn cyan/amber. Tuning from the old build's `P`.
 - Energy (D6): 100 max, 26/s drain, 13/s regen after 0.6 s; HUD bar flashes when empty.

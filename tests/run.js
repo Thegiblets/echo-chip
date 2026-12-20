@@ -364,7 +364,8 @@ t('shard sense: points at the nearest uncollected fragment', () => {
   eq(EC.shardTarget(b, L), null, 'no ability');
   b.abil.shard = true; eq(EC.shardTarget(b, L), L.frags[0]);
   L.frags[0].got = true; eq(EC.shardTarget(b, L), L.frags[1]);
-  L.frags[1].got = true; eq(EC.shardTarget(b, L), null);
+  L.frags[1].got = true; eq(EC.shardTarget(b, L), L.frags[2]);
+  L.frags[2].got = true; eq(EC.shardTarget(b, L), null);
 });
 // Scripted run: walk right, jump under the anchor, hold pull until above the ledge, release and land.
 function testRoomRun(servo) {
@@ -406,6 +407,112 @@ t('test room: scripted run WITH Servo Arm reaches the goal', () => { eq(testRoom
 t('test room: same script WITHOUT Servo Arm fails', () => { eq(testRoomRun(false), false); });
 t('test room: goal unreachable by jumping (reachability graph)', () => {
   eq(reachable(Object.assign({}, EC.TESTROOM, { plats: EC.TESTROOM.plats })), false);
+});
+// ---- Phase 3: husks, wave, breakables, death loop, ghost, save ----
+const ARENA = { name: 'ARENA', w: 560, h: 300, floor: 280, start: { x: 20 }, plats: [{ x: 300, y: 200, w: 120 }],
+  husks: [{ x: 360, y: 200 }], checkpoints: [{ x: 100, y: 280 }, { x: 200, y: 280 }], blocks: [{ x: 500, y: 240, w: 20, h: 40 }] };
+function runSteps(run, n, script) { const i = EC.createInput(); const all = [];
+  for (let k = 0; k < n; k++) { i.releaseAll(); if (script) script(k, i, run); all.push(...EC.stepRun(run, i, [])); i.endStep(); } return all; }
+t('husk: hitbox is inset from the art (corner of the art is safe, body kills)', () => {
+  const L = EC.instLevel(ARENA), h = L.husks[0], b = EC.createBox(L);
+  eq(h.w, 18); eq(h.h, 14); eq(EC.HUSK_ART_W - h.w, 8); eq(EC.HUSK_ART_H - h.h, 7);
+  b.x = h.x - 4 - b.w + 3; b.y = h.y + h.h - b.h; eq(EC.huskKills(b, L), false, 'touching the art edge');   // overlaps the art's 4 px margin only
+  b.x = h.x + 2; eq(EC.huskKills(b, L), true, 'overlapping the body');
+});
+t('husk: patrols its platform, turns at edges, never leaves it', () => {
+  const L = EC.instLevel(ARENA), h = L.husks[0], far = EC.createBox(L); far.x = 20;
+  let minX = 1e9, maxX = -1e9, turns = 0, d = h.dir;
+  for (let k = 0; k < 900; k++) { EC.stepHusks(L, far); minX = Math.min(minX, h.x); maxX = Math.max(maxX, h.x); if (h.dir !== d) { turns++; d = h.dir; } }
+  eq(minX, 300); eq(maxX, 420 - h.w); if (turns < 2) throw new Error('did not turn: ' + turns);
+});
+t('husk: charges when Chip is in sight on its level', () => {
+  const L = EC.instLevel(ARENA), h = L.husks[0], b = EC.createBox(L); b.x = 410; b.y = 200 - b.h;
+  const x0 = h.x; EC.stepHusks(L, b); eq(h.sees, true); near(h.x - x0, 64 / 60, 1e-6);
+});
+t('wave: costs 34, has a 1.2 s cooldown, refuses without energy', () => {
+  const r = EC.createRun(ARENA); const w = EC.fireWave(r); if (!w || w === 'empty') throw new Error('no wave');
+  eq(r.b.energy, 66); eq(EC.fireWave(r), null, 'cooldown'); r.waveCd = 0; r.b.energy = 20; eq(EC.fireWave(r), 'empty');
+  eq(w.max, EC.WAVE_R_WEAK, 'weak pulse without the Capacitor Lattice');
+});
+t('wave: stuns a husk for 1.5 s; a stunned husk is harmless', () => {
+  const r = EC.createRun(ARENA), h = r.L.husks[0]; r.b.x = h.x; r.b.y = 200 - r.b.h - 20;
+  EC.fireWave(r); for (let k = 0; k < 10; k++) EC.stepWaves(r, []); eq(h.stun, EC.STUN_STEPS);
+  r.b.y = h.y + h.h - r.b.h; eq(EC.huskKills(r.b, r.L), false, 'stunned');
+  for (let k = 0; k < EC.STUN_STEPS; k++) EC.stepHusks(r.L, r.b); eq(h.stun, 0); eq(EC.huskKills(r.b, r.L), true, 'awake again');
+});
+t('wave: refunds 12 per hit, capped at 34 per wave', () => {
+  const L = Object.assign({}, ARENA, { husks: [{ x: 320, y: 200 }, { x: 340, y: 200 }, { x: 360, y: 200 }, { x: 380, y: 200 }] });
+  const r = EC.createRun(L); r.b.x = 343; r.b.y = 200 - r.b.h; r.b.energy = 50;
+  const w = EC.fireWave(r); for (let k = 0; k < 20; k++) EC.stepWaves(r, []);
+  eq(w.refund, 34); near(r.b.energy, 50 - 34 + 34, 1e-9);
+});
+t('wave: breaks a cracked block (refund applies), broken block is no longer solid', () => {
+  const r = EC.createRun(ARENA); r.b.x = 470; r.b.energy = 50; const ev = []; EC.fireWave(r);
+  for (let k = 0; k < 20; k++) EC.stepWaves(r, ev);
+  eq(r.L.blocks[0].broken, true); eq(ev.some(e => e.type === 'break'), true); eq(EC.solidsFor(r, []).includes(r.L.blocks[0]), false);
+});
+t('death: husk kills → freeze → respawn at last checkpoint, husks reset, deaths +1', () => {
+  const r = EC.createRun(ARENA); r.cp = 1; const h = r.L.husks[0];
+  r.b.x = h.x; r.b.y = h.y + h.h - r.b.h; h.x += 5;
+  let ev = EC.stepRun(r, EC.createInput(), []); eq(ev[ev.length - 1].type, 'death'); eq(r.deaths, 1);
+  ev = runSteps(r, EC.DEATH_STEPS); eq(ev.some(e => e.type === 'respawn'), true);
+  near(r.b.x + r.b.w / 2, 200, 1e-9); eq(r.b.y + r.b.h, 280); eq(h.x, h.hx, 'husk back home'); eq(r.b.energy, 100);
+});
+t('death: hazard floor kills; collected fragments stay collected', () => {
+  const L = Object.assign({}, ARENA, { hazard: 'LAVA', husks: [], frags: [{ x: 30, y: 270 }] });
+  const r = EC.createRun(L); r.b.y = 100; r.b.onGround = false;
+  const ev = runSteps(r, 120); eq(ev.some(e => e.type === 'frag'), true); eq(ev.some(e => e.type === 'death'), true); eq(r.L.frags[0].got, true);
+});
+t('checkpoints: activate only going forward', () => {
+  const r = EC.createRun(ARENA); r.b.x = 193; r.b.y = 280 - r.b.h; eq(EC.touchCheckpoint(r), 1);
+  r.b.x = 93; eq(EC.touchCheckpoint(r), -1, 'earlier checkpoint ignored'); eq(r.cp, 1);
+});
+t('ghost: the last failed run only', () => {
+  const L = Object.assign({}, ARENA, { hazard: 'LAVA', husks: [], checkpoints: [], start: { x: 330, y: 200 } });   // respawn on a ledge, not in the lava
+  const r = EC.createRun(L); r.b.x = 20; r.b.y = 150; r.b.onGround = false; runSteps(r, 40);   // fall into lava (1st death)
+  const first = r.ghost.length; if (!first) throw new Error('no ghost');
+  runSteps(r, EC.DEATH_STEPS + 5); r.b.x = 20; r.b.y = 100; r.b.onGround = false; runSteps(r, 60);   // 2nd death, longer fall
+  if (r.ghost.length === first) throw new Error('ghost not replaced'); eq(r.deaths, 2);
+});
+t('save: round-trip restores level, checkpoint, abilities, deaths, fragments', () => {
+  const r = EC.createRun(EC.TOWER, { abil: { servo: true } }); r.cp = 1; r.deaths = 7; r.L.frags[2].got = true;
+  const d = EC.parseSave(JSON.stringify(EC.makeSave(0, r, { 1: [0] })));
+  eq(d.level, 0); eq(d.checkpoint, 1); eq(d.deaths, 7); eq(d.abil.servo, true); eq(d.frags[0].join(), '2'); eq(d.frags[1].join(), '0');
+  const r2 = EC.createRun(EC.LEVELS[d.level], { abil: d.abil, deaths: d.deaths, cp: d.checkpoint, fragsGot: d.frags[d.level] });
+  eq(r2.cp, 1); eq(r2.L.frags[2].got, true); eq(r2.abil.servo, true);
+  eq(r2.L.parts.find(p => p.kind === 'servo').got, true, 'owned part not re-placed');
+  near(r2.b.x + r2.b.w / 2, EC.TOWER.checkpoints[1].x, 1e-9);
+});
+t('save: corrupt or wrong-version data is ignored', () => {
+  eq(EC.parseSave('not json'), null); eq(EC.parseSave('{"v":2}'), null); eq(EC.parseSave(null), null);
+  eq(EC.parseSave(JSON.stringify({ v: 1, level: 99, checkpoint: 0, abil: {}, deaths: 0, frags: {} })), null);
+});
+t('critique 05: push picks the nearest target (husk beats a far anchor)', () => {
+  const L = EC.instLevel({ w: 560, h: 300, floor: 280, plats: [], anchors: [{ x: 250, y: 140 }], husks: [{ x: 140, y: 280 }] });
+  const b = EC.createBox(L); b.abil.servo = true; b.x = 110; const i = EC.createInput(); i.press('push');
+  EC.stepMagnet(b, i, L); eq(b.mag.kind, 'husk');
+});
+t('critique 05: a checkpoint restarts the ghost recording', () => {
+  const r = EC.createRun(ARENA); r.rec = [1, 2, 3]; r.ghost = [1]; r.b.x = 93; r.b.y = 280 - r.b.h;
+  eq(EC.touchCheckpoint(r), 0); eq(r.rec.length, 0); eq(r.ghost.length, 0);
+});
+t('critique 05: checkpoint triggers when falling past the beacon fast', () => {
+  const r = EC.createRun(ARENA); r.b.x = 193; r.b.y = 280 - r.b.h - 10; eq(EC.touchCheckpoint(r), 1);
+});
+t('critique 05: save with null abil/frags is rejected', () => {
+  eq(EC.parseSave(JSON.stringify({ v: 1, level: 0, checkpoint: 0, abil: null, deaths: 0, frags: {} })), null);
+  eq(EC.parseSave(JSON.stringify({ v: 1, level: 0, checkpoint: 0, abil: {}, deaths: 0, frags: null })), null);
+});
+t('critique 05: re-stunning a stunned husk gives no refund', () => {
+  const r = EC.createRun(ARENA), h = r.L.husks[0]; h.stun = 50; r.b.x = h.x; r.b.y = 200 - r.b.h; r.b.energy = 50;
+  const w = EC.fireWave(r), ev = []; for (let k = 0; k < 20; k++) EC.stepWaves(r, ev);
+  eq(w.refund, 0); eq(h.stun, EC.STUN_STEPS); eq(ev.filter(e => e.type === 'stun').length, 0);
+});
+t('levels: every husk stands on a surface; every checkpoint on a platform or floor', () => {
+  EC.LEVELS.concat([EC.TESTROOM]).forEach(L => {
+    (L.husks || []).forEach(h => { const ok = h.y === L.floor || L.plats.some(p => p.y === h.y && h.x >= p.x && h.x <= p.x + p.w); if (!ok) throw new Error(L.name + ' husk ' + h.x + ',' + h.y); });
+    (L.checkpoints || []).forEach(c => { const ok = c.y === L.floor || L.plats.some(p => p.y === c.y && c.x >= p.x && c.x <= p.x + p.w); if (!ok) throw new Error(L.name + ' cp ' + c.x + ',' + c.y); });
+  });
 });
 t('noteHz: A4 = 440, A5 = 880', () => { near(EC.noteHz(69), 440, 1e-9); near(EC.noteHz(81), 880, 1e-9); });
 
