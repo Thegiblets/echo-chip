@@ -215,34 +215,68 @@
   }
   function huskKills(b, level) { return (level.husks || []).some(h => h.stun <= 0 && overlaps(b, h)); }
   // ======== Phase 5.5: shared boss system (spec phase-5.5-bosses). New boss = new BOSS_TYPES entry. ========
+  // Shared states: sleep → roar → (type loop) … open (wave hurts) → hurt → back to T.rest; hp 0 → down.
+  // T.harm = states where touching the body kills. T.loop(k, b, ev) runs the type's own states. k.hz = extra hitboxes (shockwaves, sweeps).
   const BOSS_TYPES = {
-    prime: { name: 'HUSK PRIME', w: 30, h: 24, hp: 3, walk: 30, charge: 180, roar: 60, walkT: 90, tell: 40, open: 60, hurt: 30 },
+    prime: { name: 'HUSK PRIME', w: 30, h: 24, hp: 3, walk: 30, charge: 180, roar: 60, walkT: 90, tell: 40, open: 60, hurt: 30, rest: 'walk',
+      harm: { roar: 1, walk: 1, tell: 1, charge: 1 }, jams: { charge: 1 },
+      loop(k, b) { const T = k.T, cx = b.x + b.w / 2, kx = k.x + k.w / 2;
+        if (k.state === 'walk') { k.dir = Math.sign(cx - kx) || k.dir; k.x += k.dir * T.walk * STEP; if (k.t >= T.walkT) bossSet(k, 'tell'); }
+        else if (k.state === 'tell') { if (k.t === 1) k.dir = Math.sign(cx - kx) || k.dir; if (k.t >= T.tell) bossSet(k, 'charge'); }
+        else if (k.state === 'charge') { k.x += k.dir * T.charge * STEP;   // critique 10: edge check follows travel direction
+          if ((k.dir < 0 && k.x <= k.x0) || (k.dir > 0 && k.x >= k.x1)) bossSet(k, 'open'); } } },
+    // Crane Mech (Scar, D28): stands its ground, alternates SLAM (floor shockwaves both ways) and SWEEP (low hammer swing in front).
+    crane: { name: 'CRANE MECH', w: 40, h: 60, hp: 3, roar: 60, idle: 70, slamTell: 45, sweepTell: 40, hookTell: 50, sweep: 24, hookFall: 10, open: 70, hurt: 30, rest: 'idle',
+      shock: 150, shockW: 10, shockH: 10, reach: 100, sweepH: 16, hookW: 22, hookH: 26, hookDrop: 70, rage: 0.7,
+      harm: { roar: 1, idle: 1, slamTell: 1, sweepTell: 1, hookTell: 1, sweep: 1, hook: 1 }, jams: { slamTell: 1, sweepTell: 1, hookTell: 1 },
+      loop(k, b) { const T = k.T, cx = b.x + b.w / 2, kx = k.x + k.w / 2, sp = k.hp <= 1 ? T.rage : 1;   // last HP: everything 30% faster
+        const tell = n => Math.round(T[n] * sp);
+        if (k.state === 'idle') { k.dir = Math.sign(cx - kx) || k.dir;
+          if (!k.wait) k.wait = Math.round(T.idle * sp * (0.55 + 0.8 * k.rnd()));   // random pause: no metronome
+          if (k.t >= k.wait) { k.wait = 0; k.next = craneNext(k); bossSet(k, k.next + 'Tell'); } }
+        else if (k.state === 'slamTell') { if (k.t >= tell('slamTell')) {
+          [-1, 1].forEach(d => k.hz.push({ kind: 'shock', x: d < 0 ? k.x - T.shockW : k.x + k.w, y: k.surf - T.shockH, w: T.shockW, h: T.shockH, vx: d * T.shock }));
+          bossSet(k, 'open'); } }
+        else if (k.state === 'sweepTell') { if (k.t === 1) k.dir = Math.sign(cx - kx) || k.dir; if (k.t >= tell('sweepTell')) bossSet(k, 'sweep'); }
+        else if (k.state === 'sweep') { if (k.t >= T.sweep) bossSet(k, 'open'); }
+        else if (k.state === 'hookTell') {   // marker follows Chip, locks for the last 20 steps, then the hook drops there
+          if (k.t <= tell('hookTell') - 20) k.tx = Math.max(k.ax0 + T.hookW / 2, Math.min(k.ax1 - T.hookW / 2, cx));
+          if (k.t >= tell('hookTell')) bossSet(k, 'hook'); }
+        else if (k.state === 'hook') { if (k.t >= T.hookFall + 30) bossSet(k, 'idle'); } } },
   };
-  const BOSS_HARM = { roar: 1, walk: 1, tell: 1, charge: 1 }, BOSS_GRACE = 15;   // states where touching it kills; walk is harmless for its first 15 steps
+  // Next crane attack: random, never the same three times running.
+  function craneNext(k) {
+    const all = ['slam', 'sweep', 'hook'], last = k.hist || [];
+    const pool = last.length >= 2 && last[0] === last[1] ? all.filter(a => a !== last[0]) : all;
+    const a = pool[Math.floor(k.rnd() * pool.length)]; k.hist = [a].concat(last).slice(0, 2); return a;
+  }
+  const BOSS_GRACE = 15;   // the rest state is harmless for its first 15 steps (critique 10)
   // {type, x, y}: x = centre, y = surface. Arena = the platform it stands on.
   function makeBoss(L, o) {
     const T = BOSS_TYPES[o.type], p = (L.plats || []).find(p => Math.abs(p.y - o.y) < 1 && o.x >= p.x && o.x <= p.x + p.w);
     const x = o.x - T.w / 2, y = o.y - T.h;
-    return { type: o.type, T, x, y, w: T.w, h: T.h, hx: x, hy: y, x0: p ? p.x : 0, x1: (p ? p.x + p.w : L.w) - T.w, surf: o.y,
-      hp: T.hp, state: 'sleep', t: 0, dir: -1 };
+    return { type: o.type, T, x, y, w: T.w, h: T.h, hx: x, hy: y, ax0: p ? p.x : 0, ax1: p ? p.x + p.w : L.w, x0: p ? p.x : 0, x1: (p ? p.x + p.w : L.w) - T.w, surf: o.y,
+      hp: T.hp, state: 'sleep', t: 0, dir: -1, hz: [], rnd: rng(o.seed || 17) };
   }
-  function resetBosses(level) { for (const k of level.bosses || []) if (k.state !== 'down') Object.assign(k, { x: k.hx, y: k.hy, hp: k.T.hp, state: 'sleep', t: 0, dir: -1 }); }
+  function resetBosses(level) { for (const k of level.bosses || []) if (k.state !== 'down') Object.assign(k, { x: k.hx, y: k.hy, hp: k.T.hp, state: 'sleep', t: 0, dir: -1, hz: [], next: null, hist: [], wait: 0 }); }
   function bossSet(k, state) { k.state = state; k.t = 0; if (state === 'open') k.fresh = 1; }   // fresh: waves already touching it may hit again
+  function bossHz(k) {   // live attack hitboxes besides the body
+    const out = k.hz.slice();
+    if (k.state === 'hook') { const f = Math.min(1, k.t / k.T.hookFall);   // hook falls from above onto the locked spot
+      out.push({ kind: 'hook', x: k.tx - k.T.hookW / 2, y: k.surf - k.T.hookH - k.T.hookDrop * (1 - f), w: k.T.hookW, h: k.T.hookH }); }
+    if (k.state === 'sweep') out.push({ kind: 'sweep', x: k.dir > 0 ? k.x + k.w : k.x - k.T.reach, y: k.surf - k.T.sweepH, w: k.T.reach, h: k.T.sweepH });
+    return out;
+  }
   function stepBosses(level, b, ev) {
     for (const k of level.bosses || []) {
-      const T = k.T, cx = b.x + b.w / 2, kx = k.x + k.w / 2; k.t++;
+      const T = k.T; k.t++;
+      k.hz.forEach(h => h.x += h.vx * STEP); k.hz = k.hz.filter(h => h.x + h.w > k.ax0 && h.x < k.ax1);
       if (k.state === 'sleep') {
-        if (b.onGround && Math.abs(b.y + b.h - k.surf) < 1 && b.x + b.w > k.x0 && b.x < k.x1 + k.w) { bossSet(k, 'roar'); ev.push({ type: 'boss_wake', boss: k.type }); }
-      } else if (k.state === 'roar') { if (k.t >= T.roar) bossSet(k, 'walk'); }
-      else if (k.state === 'walk') {
-        k.dir = Math.sign(cx - kx) || k.dir; k.x += k.dir * T.walk * STEP;
-        if (k.t >= T.walkT) bossSet(k, 'tell');
-      } else if (k.state === 'tell') { if (k.t === 1) k.dir = Math.sign(cx - kx) || k.dir; if (k.t >= T.tell) bossSet(k, 'charge'); }
-      else if (k.state === 'charge') {
-        k.x += k.dir * T.charge * STEP;   // critique 10: edge check follows travel direction; PUSH jams the charge
-        if (k.jam || (k.dir < 0 && k.x <= k.x0) || (k.dir > 0 && k.x >= k.x1)) bossSet(k, 'open');
-      } else if (k.state === 'open') { if (k.t >= T.open) bossSet(k, 'walk'); }
-      else if (k.state === 'hurt') { if (k.t >= T.hurt) bossSet(k, k.hp > 0 ? 'walk' : 'down'); }
+        if (b.onGround && Math.abs(b.y + b.h - k.surf) < 1 && b.x + b.w > k.ax0 && b.x < k.ax1) { bossSet(k, 'roar'); ev.push({ type: 'boss_wake', boss: k.type }); }
+      } else if (k.state === 'roar') { if (k.t >= T.roar) bossSet(k, T.rest); }
+      else if (k.state === 'open') { if (k.t >= T.open) bossSet(k, T.rest); }
+      else if (k.state === 'hurt') { if (k.t >= T.hurt) bossSet(k, k.hp > 0 ? T.rest : 'down'); }
+      else if (k.state !== 'down') { if (k.jam && T.jams[k.state]) bossSet(k, 'open'); else T.loop(k, b, ev); }   // PUSH jams the attack (critique 10)
       k.x = Math.max(k.x0, Math.min(k.x1, k.x)); k.jam = 0;
     }
   }
@@ -258,7 +292,18 @@
       else if (k.state !== 'hurt') ev.push({ type: 'boss_block', boss: k.type });
     }
   }
-  function bossKills(b, level) { return (level.bosses || []).some(k => BOSS_HARM[k.state] && !(k.state === 'walk' && k.t <= BOSS_GRACE) && overlaps(b, k)); }
+  function bossKills(b, level) { return (level.bosses || []).some(k => (k.T.harm[k.state] && !(k.state === k.T.rest && k.t <= BOSS_GRACE) && overlaps(b, k)) || bossHz(k).some(h => overlaps(b, h))); }
+  // Chip vs bosses: 3 hits, knockback, 1 s invulnerable. Husks and hazards still kill in one touch.
+  const CHIP_HP = 3, HURT_INV = 60, KNOCK_VX = 170, KNOCK_VY = 260;
+  function bossHitChip(run, ev) {
+    const b = run.b, k = (run.L.bosses || []).find(k => (k.T.harm[k.state] && !(k.state === k.T.rest && k.t <= BOSS_GRACE) && overlaps(b, k)) || bossHz(k).some(h => overlaps(b, h)));
+    if (!k) return null;
+    if (--run.hp <= 0) return die(run, 'boss');
+    run.inv = HURT_INV; const away = Math.sign((b.x + b.w / 2) - (k.x + k.w / 2)) || -k.dir;
+    b.ext = away * KNOCK_VX; b.vy = -KNOCK_VY; b.onGround = false; b.act = { name: 'down', t: 0, len: 20 };
+    return { type: 'hurt', hp: run.hp };
+  }
+  function bossActive(k) { return k.state !== 'sleep' && k.state !== 'down'; }
   function bossesDown(level) { return (level.bosses || []).every(k => k.state === 'down' || k.hp <= 0); }
   // ---- Run: one attempt at a level, with death/respawn. opts: { abil, deaths, cp, fragsGot } ----
   function createRun(L, opts) {
@@ -278,7 +323,7 @@
   function spawn(run) {
     const sp = spawnPoint(run), b = createBox(run.L);
     b.x = sp.x; b.y = sp.y - CHIP_H; b.abil = run.abil;
-    run.b = b; run.waves = []; run.waveCd = 0; run.ghostI = 0;
+    run.b = b; run.waves = []; run.waveCd = 0; run.ghostI = 0; run.hp = CHIP_HP; run.inv = 0;
     resetHusks(run.L); resetCrates(run.L); resetBosses(run.L);
   }
   function solidsFor(run, staticSolids) {
@@ -341,6 +386,7 @@
     stepBox(run.b, input, solids, L);
     stepHusks(L, run.b);
     stepBosses(L, run.b, ev);
+    for (const k of L.bosses || []) if (bossActive(k) && run.b.y + run.b.h <= k.surf + 2) run.b.x = Math.max(k.ax0, Math.min(k.ax1 - run.b.w, run.b.x));   // arena lock: no falling off mid-fight
     { const sees = (L.husks || []).some(h => h.sees && !h.stun); if (sees && !run.spotted) ev.push({ type: 'spot' }); run.spotted = sees; }
     stepWaves(run, ev);
     const b = run.b;
@@ -349,8 +395,9 @@
     if (run.ghost.length) run.ghostI++;
     collect(b, L).forEach(e => { ev.push(e); if (e.type === 'frag') b.energy = EN_MAX; if (e.type === 'part') b.act = { name: 'power', t: 0, len: 48 }; });
     const cp = touchCheckpoint(run); if (cp >= 0) ev.push({ type: 'checkpoint', index: cp });
-    if (huskKills(b, L)) ev.push(die(run, 'husk'));
-    else if (bossKills(b, L)) ev.push(die(run, 'boss'));
+    const bh = run.inv > 0 ? (run.inv--, null) : bossHitChip(run, ev);   // boss hits cost HP before they kill
+    if (bh) ev.push(bh);
+    else if (huskKills(b, L)) ev.push(die(run, 'husk'));
     else if (L.hazard && b.onGround && b.y + b.h >= L.floor - 0.5) ev.push(die(run, 'hazard'));
     else if (atGoal(b, L)) ev.push({ type: 'goal' });
     return ev;
@@ -396,7 +443,7 @@
   checkpoints: [{ x: 260, y: 1185 }, { x: 250, y: 665 }, { x: 400, y: 490 }, { x: 160, y: 238 }],   // critique 09: CP on the gate ledge
   frags: [{ x: 440, y: 1000 }, { x: 110, y: 566 }, { x: 160, y: 225 }],
   anchors: [{ x: 430, y: 330 }],   // servo gate: in range from a standstill on the y 490 ledge; pull, drift left onto the y 322 roof
-  bosses: [{ type: 'prime', x: 270, y: 238 }],   // Phase 5.5: mini boss on the top roof; goal locked until down
+  bosses: [{ type: 'crane', x: 276, y: 238 }],   // D28: Crane Mech on the top roof; goal locked until down
   sign: { x: 200, y: 1150, a: 'WELCOME TO AETHELBURG', b: 'THE SKY LIES' },   // N9: rusted town sign near CP1
   hints: [   // Phase 5: faint wall text (keyboard / touch)
     { x: 105, y: 1500, key: '\u2190 \u2192 MOVE    SPACE JUMP', touch: 'DRAG LEFT: MOVE    TAP RIGHT: JUMP' },
@@ -697,6 +744,9 @@
     beacon: { name: 'BEACON', art: 'fx_beacon', kicker: 'CHECKPOINT',
       body: ['Touch a beacon to light it.', 'Shut down and you restart here.', 'Stand still by a lit beacon to recall a memory.'],
       tip: 'Your last failed run replays as a ghost. Learn from it.' },
+    crane: { name: 'CRANE MECH', art: 'crane', kicker: 'WARNING \u2014 CRANE MECH',
+      body: ['A loader rig that never stopped working.', 'SLAM: shockwaves. SWEEP: low swing.', 'HOOK: drops where the red mark locks.'],
+      tip: '[JUMP] both or [PUSH] the wind-up. [WAVE] when stuck.' },
     prime: { name: 'HUSK PRIME', art: 'prop_husk', kicker: 'WARNING \u2014 HUSK PRIME',
       body: ['The biggest husk in the Scar. Your pulse', 'clangs off its plating. When it flashes, it charges.'],
       tip: '[JUMP] twice over the charge, or [PUSH] to jam it. [WAVE] while it slumps.' },
@@ -762,7 +812,7 @@
   function noteHz(n) { return 440 * Math.pow(2, (n - 69) / 12); }
 
   const EC = { W, H, STEP, MAX_STEPS, advance, KEYMAP, ACTIONS, createInput, magnetHalf,
-    GRAVITY, RUN_SPEED, JUMP_VEL, FLOOR_Y, createBox, stepBox, DJUMP_VEL, JUMP_CUT, COYOTE, BUFFER, MAX_FALL, stepCamera, CAM_TOP, CAM_BOT, TOWER, FOUNDRY, TOWERS, LEVELS, TESTROOM, makeHusk, resetHusks, stepHusks, huskKills, BOSS_TYPES, makeBoss, stepBosses, bossKills, bossesDown, createRun, spawn, fireWave, stepWaves, touchCheckpoint, stepRun, solidsFor, makeSave, parseSave, SAVE_KEY,
+    GRAVITY, RUN_SPEED, JUMP_VEL, FLOOR_Y, createBox, stepBox, DJUMP_VEL, JUMP_CUT, COYOTE, BUFFER, MAX_FALL, stepCamera, CAM_TOP, CAM_BOT, TOWER, FOUNDRY, TOWERS, LEVELS, TESTROOM, makeHusk, resetHusks, stepHusks, huskKills, BOSS_TYPES, makeBoss, stepBosses, bossKills, bossesDown, bossHz, bossActive, CHIP_HP, HURT_INV, createRun, spawn, fireWave, stepWaves, touchCheckpoint, stepRun, solidsFor, makeSave, parseSave, SAVE_KEY,
     HUSK_W, HUSK_H, HUSK_ART_W, HUSK_ART_H, STUN_STEPS, WAVE_COST, WAVE_CD, WAVE_R_WEAK, WAVE_R_FULL, REFUND, DEATH_STEPS, atGoal, stepMagnet, stepCrates, resetCrates, collect, shardTarget, instLevel, PART_TEXT,
     MAG_RANGE, MAG_STR, EN_MAX, EN_DRAIN, EN_REGEN, EN_DELAY, CLIMB_SPEED, CHIP_W, CHIP_H, overlaps, STREET, buildSolids,
     BOOT_LINES, BOOT_RESULT, OPENING, SCENE_LEN, LINE_STEPS, createDirector, stepDirector, bootView, loadProgress, openingView, noteHz, chipFrame, actSteps, lineLen, VID_STEPS, IMPACT_AT,

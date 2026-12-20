@@ -30,6 +30,7 @@
 <script src="assets/chip2.js"></script>
 <script src="assets/chip3.js"></script>
 <script src="assets/props.js"></script>
+<script src="assets/boss.js"></script>
 <script>
 (function(){
   'use strict';
@@ -88,6 +89,7 @@
   if (window.EC_CHIP2) window.EC_ASSETS.chip2 = 'assets/chip2.png';
   if (window.EC_CHIP3) window.EC_ASSETS.chip3 = 'assets/chip3.png';
   Object.entries(window.EC_PROPS || {}).forEach(([k, p]) => { window.EC_ASSETS['prop_'+k] = p.src; });
+  Object.entries(window.EC_BOSS || {}).forEach(([k, p]) => { window.EC_ASSETS['boss_'+k] = p.src; });
   Object.entries(window.EC_ASSETS || {}).forEach(([k, src]) => {
     const im = new Image(); im.onload = () => { IMG[k] = im; }; im.src = src;
   });
@@ -336,6 +338,7 @@
       case 'break': sfx.impact(); break;
       case 'boss_wake': sfx.bad(); bark = { sys: EC.BOSS_TYPES[ev.boss].name, t: 120 }; break;   // Phase 5.5
       case 'boss_block': sfx.blip(); break;
+      case 'hurt': sfx.impact(); deathFlash = 12; break;
       case 'boss_hit': sfx.impact(); break;
       case 'boss_down': sfx.coin(); bark = { sys: EC.BOSS_TYPES[ev.boss].name + ' // OFFLINE', t: 150 }; save(); break;
       case 'death': sfx.bad(); deathFlash = 30; save(); break;
@@ -489,7 +492,7 @@
   }
 
   // ---- Level: the tower (one tall background, camera scrolls vertically) ----
-  const PR = window.EC_PROPS || {};
+  const PR = window.EC_PROPS || {}, BS = window.EC_BOSS || {};
   let camY = 0, showBoxes = false, ended = false;
   let bark = null, wasMag = false, deathFlash = 0, run = null, fragsSaved = {};
   // ---- Save (D15): localStorage, written on checkpoint / pickup / fragment / death / level change ----
@@ -602,6 +605,8 @@
       cx.fillStyle = '#1e232b'; cx.fillRect(x, y, 68, 6); cx.fillStyle = flash ? '#b03030' : box.energy < 34 ? '#8a5a20' : '#5ae6f0';
       cx.fillRect(x+1, y+1, Math.round(66*box.energy/EC.EN_MAX), 4); txt('EN', x-12, y+6, '#6f8fb0');
     }
+    if ((LV.bosses || []).some(k => k.state !== 'sleep' && k.state !== 'down'))   // boss fight: Chip's HP pips under the energy bar
+      for (let n = 0; n < EC.CHIP_HP; n++){ const x = EC.W - 74 + n*12, y = 16; cx.fillStyle = n < run.hp ? '#5ae6f0' : '#3a4452'; cx.fillRect(x, y, 9, 5); }
     const fr = LV.frags || [];
     if (fr.length) txt('◆ ' + fr.filter(f => f.got).length + '/' + fr.length, EC.W - 74, 22, '#5ae6f0');
     txt('LOST ' + run.deaths, EC.W - 74, 34, P.alarm);
@@ -622,6 +627,21 @@
   function drawProps(){
     if (!LV.props) return;
     EC.STREET.forEach(o => prop(o.k, o.i, o.x));
+  }
+  // Crane Mech frame [row, col] from its state (rows: idle 0, slam 1, sweep 2, defeat 3).
+  function craneFrame(k, B){   // [row, col]; rows from assets/boss.js (sheet 1 + sheet 2)
+    const T = k.T, R = B.rows, sp = k.hp <= 1 ? T.rage : 1, prog = (n, len) => Math.min(n - 1, Math.floor(k.t / Math.max(1, len) * n));
+    if (k.state === 'sleep') return [R.idle, 0];
+    if (k.state === 'roar') return [R.roar, prog(6, T.roar)];
+    if (k.state === 'slamTell') return [R.slam, prog(3, T.slamTell * sp)];
+    if (k.state === 'sweepTell') return [R.sweep, 0];
+    if (k.state === 'sweep') return [R.sweep, 1 + prog(3, T.sweep)];
+    if (k.state === 'hookTell') return [R.hook, prog(2, T.hookTell * sp)];   // boom swings over; the falling hook itself is drawn in code at the target
+    if (k.state === 'hook') return [R.hook, k.t < T.hookFall + 15 ? 4 : 5];
+    if (k.state === 'open') return [R.stuck, prog(6, T.open)];               // hammers wedged, wrenching free
+    if (k.state === 'hurt') return [R.hurt, prog(6, T.hurt)];
+    if (k.state === 'down') return [R.defeat, Math.min(5, Math.floor(k.t / 10))];
+    return [k.hp <= 1 ? R.rage : R.idle, Math.floor(gameT / (k.hp <= 1 ? 5 : 8)) % B.cols];   // last HP: overheating loop
   }
   // ---- Phase 3 drawing: husks, blocks, checkpoints, waves, ghost ----
   function drawHazards(){
@@ -658,7 +678,28 @@
       cx.drawImage(h.stun ? grey('prop_husk', 1) : im, f*p.w, 0, p.w, p.h, 0, 0, p.w, p.h); cx.restore(); cx.globalAlpha = 1;
       if (h.stun && (gameT>>3)&1){ cx.fillStyle = '#5ae6f0'; cx.fillRect(h.x+4, h.y-6, 2, 2); cx.fillRect(h.x+12, h.y-8, 2, 2); }
     });
-    (LV.bosses || []).forEach(k => {   // Phase 5.5: no boss art yet: husk sprite at 2x, red while dangerous
+    (LV.bosses || []).forEach(k => {   // D28: Crane Mech from its sheet (assets/boss/crane.png, faces right)
+      if (EC.bossActive(k)) [k.ax0, k.ax1].forEach(x => { cx.fillStyle = `rgba(255,90,74,${0.25 + 0.15*Math.sin(gameT/6)})`; cx.fillRect(x - 1, k.surf - 70, 2, 70); });   // arena lock barrier
+      const B = BS[k.type], bim = IMG['boss_'+k.type]; if (!B || !bim) return;
+      const fr = craneFrame(k, B), dx = Math.round(k.x + k.w/2 - B.ax), dy = k.surf - B.ay;
+      cx.save(); if (k.state === 'hurt' && (gameT>>1)&1) cx.globalAlpha = 0.35;
+      if (k.dir < 0){ cx.translate(Math.round(k.x + k.w/2)*2, 0); cx.scale(-1, 1); }
+      cx.drawImage(bim, fr[1]*B.w, fr[0]*B.h, B.w, B.h, dx, dy, B.w, B.h); cx.restore();
+      if ((k.state === 'slamTell' || k.state === 'sweepTell' || k.state === 'hookTell') && (gameT>>2)&1){ cx.save(); cx.globalCompositeOperation = 'lighter'; cx.fillStyle = 'rgba(255,90,74,0.35)'; cx.fillRect(k.x - 4, k.y - 4, k.w + 8, k.h + 8); cx.restore(); }
+      if (k.state === 'hookTell' || k.state === 'hook'){   // crane hook: cable from the boom tip, red lock-on marker while it aims
+        const hz = EC.bossHz(k).find(h => h.kind === 'hook'), hx = Math.round(k.tx), hy = hz ? hz.y : k.surf - k.T.hookH - k.T.hookDrop;
+        const tip = Math.round(k.x + k.w/2 + k.dir * B.w * 0.5), top = dy + 8;
+        cx.strokeStyle = '#8a5a20'; cx.beginPath(); cx.moveTo(tip + .5, top); cx.lineTo(hx + .5, hy); cx.stroke();
+        cx.fillStyle = '#3a4452'; cx.fillRect(hx - 8, hy, 16, 6); cx.fillStyle = '#e0a040'; cx.fillRect(hx - 2, hy + 6, 4, 14); cx.fillRect(hx - 8, hy + 18, 10, 4); cx.fillRect(hx - 8, hy + 12, 4, 6);
+        if (k.state === 'hookTell'){ const lock = k.t > Math.round(k.T.hookTell * (k.hp <= 1 ? k.T.rage : 1)) - 20; cx.fillStyle = lock ? (gameT & 2 ? '#ff5a4a' : '#ffd0c8') : 'rgba(255,90,74,0.6)';
+          cx.fillRect(hx - 12, k.surf - 2, 24, 2); cx.fillRect(hx - 1, k.surf - 8, 2, 6); } }
+      EC.bossHz(k).forEach(h => { if (h.kind !== 'shock') return; cx.fillStyle = (gameT>>1)&1 ? '#5ae6f0' : '#c9f6ff';   // floor shockwave
+        cx.fillRect(Math.round(h.x), h.y + 4, h.w, h.h - 4); cx.fillRect(Math.round(h.x) + 3, h.y, h.w - 6, 4); });
+      if (k.state === 'open' && (gameT>>3)&1){ cx.fillStyle = '#5ae6f0'; cx.fillRect(k.x + 10, k.y - 6, 2, 2); cx.fillRect(k.x + 28, k.y - 9, 2, 2); }
+      if (k.state !== 'sleep' && k.state !== 'down') for (let n = 0; n < k.T.hp; n++){ cx.fillStyle = n < k.hp ? '#ff5a4a' : '#3a4452'; cx.fillRect(k.x + k.w/2 - k.T.hp*4 + n*8, dy - 2, 6, 3); }
+    });
+    (LV.bosses || []).forEach(k => {   // Phase 5.5 fallback (no sheet, e.g. Husk Prime): husk art at 2x
+      if (BS[k.type] && IMG['boss_'+k.type]) return;
       const sc = 2, aw = EC.HUSK_ART_W*sc, ah = EC.HUSK_ART_H*sc, ax = Math.round(k.x + k.w/2 - aw/2), ay = Math.round(k.y + k.h - ah);
       const dull = k.state === 'open' || k.state === 'down' || k.state === 'sleep', flash = k.state === 'tell' && (gameT>>2)&1;
       if (!p || !im){ cx.fillStyle = dull ? '#5c4a52' : flash ? '#ff5a4a' : '#b03030'; cx.fillRect(k.x, k.y, k.w, k.h); }
@@ -703,6 +744,8 @@
     cx.fillStyle = '#05080e'; cx.fillRect(ax, ay, aw, ah); cx.strokeStyle = P.slate; cx.strokeRect(ax + .5, ay + .5, aw - 1, ah - 1);
     if (panel.art === 'chip'){ const A = anims(); if (A.run && IMG.chip){ cx.save(); cx.translate(ax + aw/2, ay + ah - 14); cx.scale(3, 3);
         const f = { name: 'run', index: A.run.start + (Math.floor(dirT() / 5) % A.run.n), sheet: A.run.sheet }; blitChip(f, 0, 0, 1); cx.restore(); } }
+    else if (BS[panel.art] && IMG['boss_'+panel.art]){ const B = BS[panel.art], f = Math.floor(dirT() / 8) % B.cols;   // boss sheet: idle loop
+      cx.drawImage(IMG['boss_'+panel.art], f*B.w, 0, B.w, B.h, Math.round(ax + (aw - B.w)/2), Math.round(ay + (ah - B.h)/2), B.w, B.h); }
     else { const im = IMG[panel.art], pr = panel.art.startsWith('prop_') ? PR[panel.art.slice(5)] : null;
       if (im){ const sw = pr ? pr.w : im.width, sh = pr ? pr.h : im.height, fr = pr ? Math.floor(dirT() / 8) % pr.n : 0, k = Math.max(1, Math.floor(Math.min((aw - 12) / sw, (ah - 12) / sh)));
         cx.drawImage(im, fr * sw, 0, sw, sh, Math.round(ax + (aw - sw*k)/2), Math.round(ay + (ah - sh*k)/2), sw*k, sh*k); } }
@@ -759,6 +802,7 @@
     const fr = EC.chipFrame(box, input, anims(), gameT), fy = box.y + box.h;
     if (LV.weather === 'rain' && box.onGround && Math.abs(fy - LV.floor) < 2 && gov.level > 0){   // wet reflection
       cx.save(); cx.globalAlpha = 0.2; cx.translate(0, fy); cx.scale(1, -0.45); cx.translate(0, -fy); blitChip(fr, box.x + box.w/2, fy, box.facing); cx.restore(); }
+    if (run.inv > 0 && (gameT>>2)&1) return;   // hit by a boss: blink while invulnerable
     blitChip(fr, box.x + box.w/2, fy, box.facing);
   }
 

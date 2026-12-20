@@ -90,6 +90,7 @@ No fragment or behaviour gating today. DCR-001 proposes gating; that changes D10
 | R8 | Ending gating, delegated to STET ("you decide"). **No gating**: all three endings stay open by verb (D10 unchanged). Collecting all 9 fragments adds the canon post-credits scene "PROJECT ECHO — PHASE 2" as a bonus, not a lock. Override logged; the lead can reverse it. | DCR-001 C21 modified; new flag `all_frags` is derived from `frags` (no new bit) |
 | R9 | Cut C7, C14, C16, C19. | DCR-001 |
 | R10 | Fix the name-lock bugs N1–N9 in one pass. | Name-lock table: all fixed or ruled |
+| R11 | **Retcon (visible):** the Crane Mech is the Scar boss, not the Sky Lab big boss. Supersedes R1 (Crane Mech = Sky Lab) and R6 (Scar = Husk Prime). | James, 2026-12-20, on the boss art. Husk Prime moves to an unassigned slot; Sky Lab big boss is OPEN. DCR-002 K3/K4 (Crane Mech in the Sky Lab) are superseded. |
 
 ## Change requests
 | DCR | Subject | Source | Status |

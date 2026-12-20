@@ -1,4 +1,6 @@
-# Phase 5.5 — Shared boss system + Husk Prime (D26, R1, R6)
+# Phase 5.5 — Shared boss system + Scar boss (D26, D28)
+
+> **D28 update:** the Scar boss is now the **Crane Mech** (James's sheet, `tools/slice_boss.py` → `assets/boss/crane.png`). Loop: idle (70) → SLAM tell (45) → two floor shockwaves (150 px/s, jump them) → open (70); next cycle SWEEP tell (40) → sweep (24, low box 100 px in front) → open. PUSH during a tell jams it open. 3 HP. Husk Prime below stays in the code as the system's second boss type.
 
 ## Goal
 One boss system in `engine.js` that every level's mini boss and the Sky Lab Crane Mech can reuse. First user: **Husk Prime**, the Scar's mini boss.

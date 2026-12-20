@@ -347,7 +347,8 @@ t('Phase 5: Scar servo gate: same moves without the Servo Arm fail', () => { eq(
 t('R3: boot shows the buffer overflow line', () => { eq(EC.BOOT_RESULT[7], '99.4% // OVERFLOW IMMINENT'); eq(EC.BOOT_LINES[6].trim().startsWith('MEMORY'), true); eq(EC.BOOT_LINES.length*EC.LINE_STEPS < EC.SCENE_LEN.boot, true); });
 t('N9: Scar has the Aethelburg sign', () => { eq(EC.TOWER.sign.a, 'WELCOME TO AETHELBURG'); eq(EC.TOWER.sign.b, 'THE SKY LIES'); });
 // ---- Phase 5.5: bosses ----
-function primeRun() { return EC.createRun(EC.TOWER, { cp: 3, abil: { shard: true, servo: true } }); }
+const PRIME_L = Object.assign({}, EC.TOWER, { bosses: [{ type: 'prime', x: 270, y: 238 }] });   // Husk Prime kept for a later level (D28)
+function primeRun() { return EC.createRun(PRIME_L, { cp: 3, abil: { shard: true, servo: true } }); }
 function bossOf(run) { return run.L.bosses[0]; }
 // Bot: jump twice over the charge, walk up and pulse while it is open.
 function primeFight(maxSteps, dodge) {
@@ -405,12 +406,74 @@ t('boss: a wave that touched it just before open can still hit (critique 10)', (
   EC.stepWaves(run, []); eq(w.hit.length, 1); w.r = 10; k.state = 'charge'; k.x = k.x0; k.dir = -1; EC.stepBosses(run.L, { x: 0, y: 0, w: 1, h: 1 }, []);
   eq(k.state, 'open'); w.x = k.x; w.y = k.y; w.r = 10; const ev = []; EC.stepWaves(run, ev); eq(k.hp, 2);
 });
-t('boss: standing still gets Chip killed by the charge', () => {
-  const r = primeFight(900, false); eq(r.evs.some(e => e.type === 'death' && e.cause === 'boss'), true);
+t('boss: standing still gets Chip hit by the charge', () => {
+  const r = primeFight(900, false); eq(r.evs.some(e => e.type === 'hurt' || (e.type === 'death' && e.cause === 'boss')), true);
 });
 t('boss: dodge the charge and pulse while open wins the fight', () => {
   const r = primeFight(60 * 60, true); eq(r.won, true, 'deaths ' + r.run.deaths); eq(r.run.deaths, 0, 'clean bot run');
 });
+// ---- D28: Crane Mech, the Scar boss ----
+function craneRun() { return EC.createRun(EC.TOWER, { cp: 3, abil: { shard: true, servo: true } }); }
+function craneFight(maxSteps, dodge) {
+  const run = craneRun(), i = EC.createInput(), evs = []; let jumpT = 0;
+  for (let k = 0; k < maxSteps; k++) {
+    i.releaseAll(); const b = run.b, kb = bossOf(run), cx = b.x + b.w / 2, d = (kb.x + kb.w / 2) - cx;
+    const threat = EC.bossHz(kb).some(h => h.kind === 'shock' && Math.abs((h.x + h.w / 2) - cx) < 34 && Math.sign(h.vx) === Math.sign(cx - (h.x + h.w / 2)))
+      || (kb.state === 'sweepTell' && kb.t > kb.T.sweepTell - 8 && Math.abs(d) < kb.w / 2 + kb.T.reach + 10);
+    if (dodge && threat && b.onGround && !jumpT) { i.press('jump'); jumpT = 1; }
+    else if (jumpT) { jumpT++; if (jumpT !== 14) i.press('jump'); if (jumpT > 60 || (b.onGround && jumpT > 4)) jumpT = 0; }
+    if (kb.state === 'hookTell' && Math.abs(cx - kb.tx) < 34) { i.press(cx < (kb.ax0 + kb.ax1) / 2 ? 'right' : 'left'); }   // step out from under the hook
+    const open = kb.state === 'open' && kb.t > 12;   // let the shockwaves pass first
+    if (open) { if (Math.abs(d) > 40) i.press(d > 0 ? 'right' : 'left'); else i.press('wave'); }
+    else if (kb.state !== 'hookTell' && b.x > 150 && b.onGround && !jumpT) i.press('left');
+    const ev = EC.stepRun(run, i, []); i.endStep(); evs.push(...ev);
+    if (kb.state === 'down') return { run, evs, won: true };
+  }
+  return { run, evs, won: false };
+}
+t('crane: boss sheet has every action row', () => { global.window = global.window || {}; require('../assets/boss.js'); const B = window.EC_BOSS.crane;
+  ['idle', 'slam', 'sweep', 'defeat', 'roar', 'hook', 'stuck', 'hurt', 'stomp', 'rage'].forEach(r => { if (B.rows[r] == null) throw new Error('missing ' + r); }); eq(B.cols, 6); });
+t('crane: the Scar boss is the Crane Mech (D28), with a field-guide entry', () => { eq(EC.TOWER.bosses[0].type, 'crane'); eq(EC.BOSS_TYPES.crane.name, 'CRANE MECH'); eq(EC.GUIDE.crane.art, 'crane');
+  const st = EC.createStory(); eq(EC.storyEvents(st, { level: 0 }, [{ type: 'boss_wake', boss: 'crane' }]).some(x => x.form === 'guide' && x.key === 'crane'), true); });
+t('crane: SLAM sends a shockwave each way along the roof', () => {
+  const run = craneRun(), k = bossOf(run); k.state = 'slamTell'; k.t = k.T.slamTell - 1; EC.stepBosses(run.L, run.b, []);
+  eq(k.state, 'open'); eq(k.hz.length, 2); eq(k.hz.map(h => Math.sign(h.vx)).sort().join(), '-1,1');
+  for (let n = 0; n < 120; n++) EC.stepBosses(run.L, { x: 0, y: 0, w: 1, h: 1 }, []); eq(k.hz.length, 0, 'gone past the roof edges');
+});
+t('crane: SWEEP hits low in front, not above it', () => {
+  const run = craneRun(), k = bossOf(run); k.state = 'sweep'; k.t = 0; k.dir = -1; const h = EC.bossHz(k)[0];
+  eq(h.kind, 'sweep'); eq(h.x + h.w, k.x); eq(EC.bossKills({ x: k.x - 40, y: k.surf - 30, w: 14, h: 30 }, run.L), true);
+  eq(EC.bossKills({ x: k.x - 40, y: k.surf - 30 - 20, w: 14, h: 30 }, run.L), false);
+});
+t('crane: PUSH during a wind-up jams it open', () => {
+  const run = craneRun(), k = bossOf(run); k.state = 'sweepTell'; k.t = 5; k.jam = 1; EC.stepBosses(run.L, run.b, []); eq(k.state, 'open');
+});
+t('chip vs boss: a hit costs 1 of 3 HP, knocks back and grants 1 s of safety', () => {
+  const run = craneRun(), k = bossOf(run); k.state = 'idle'; k.t = 50; Object.assign(run.b, { x: k.x - 6, y: k.surf - run.b.h, onGround: true });
+  const ev = EC.stepRun(run, EC.createInput(), []); eq(ev.some(e => e.type === 'hurt'), true); eq(run.hp, EC.CHIP_HP - 1); eq(run.inv > 0, true); eq(run.b.ext < 0, true, 'knocked away');
+  eq(EC.stepRun(run, EC.createInput(), []).some(e => e.type === 'hurt'), false, 'invulnerable');
+});
+t('chip vs boss: the third hit shuts Chip down; respawn restores HP', () => {
+  const run = craneRun(), k = bossOf(run); run.hp = 1; k.state = 'idle'; k.t = 50; Object.assign(run.b, { x: k.x - 6, y: k.surf - run.b.h });
+  eq(EC.stepRun(run, EC.createInput(), []).some(e => e.type === 'death' && e.cause === 'boss'), true); EC.spawn(run); eq(run.hp, EC.CHIP_HP);
+});
+t('chip vs boss: the arena is locked while the boss is awake', () => {
+  const run = craneRun(), k = bossOf(run); k.state = 'open'; k.t = 0; Object.assign(run.b, { x: k.ax0 - 20, y: k.surf - run.b.h });
+  EC.stepRun(run, EC.createInput(), []); eq(run.b.x >= k.ax0, true);
+});
+t('crane: attacks are random but never the same three times running', () => {
+  const run = craneRun(), k = bossOf(run), seq = []; for (let n = 0; n < 60; n++) seq.push(EC.BOSS_TYPES && (function () { k.state = 'idle'; k.t = 999; k.wait = 1; EC.stepBosses(run.L, run.b, []); return k.next; })());
+  eq(new Set(seq).size, 3); for (let n = 2; n < seq.length; n++) if (seq[n] === seq[n - 1] && seq[n] === seq[n - 2]) throw new Error('triple ' + seq[n]);
+  eq(seq.join().includes('slam,sweep,slam,sweep,slam,sweep'), false, 'not a fixed loop');
+});
+t('crane: HOOK locks onto Chip, then drops there', () => {
+  const run = craneRun(), k = bossOf(run); k.state = 'hookTell'; k.t = 0; run.b.x = 150;
+  for (let n = 0; n < 60 && k.state === 'hookTell'; n++) EC.stepBosses(run.L, run.b, []);
+  eq(k.state, 'hook'); near(k.tx, 157, 1); for (let n = 0; n < 12; n++) EC.stepBosses(run.L, run.b, []);
+  const h = EC.bossHz(k).find(z => z.kind === 'hook'); eq(h.y + h.h, k.surf);
+});
+t('crane: standing still gets Chip killed', () => { eq(craneFight(3000, false).evs.some(e => e.type === 'death' && e.cause === 'boss'), true); });
+t('crane: jumping the attacks and pulsing while stuck wins', () => { const r = craneFight(60 * 90, true); eq(r.won, true, 'deaths ' + r.run.deaths); eq(r.run.deaths, 0, 'clean bot run'); });
 t('boss: wake and down give the guide and canon thoughts', () => {
   const st = EC.createStory(); const b1 = EC.storyEvents(st, { level: 0 }, [{ type: 'boss_wake', boss: 'prime' }]);
   eq(b1.some(x => x.form === 'guide' && x.key === 'prime'), true); eq(b1.some(x => x.lines && x.lines[0] === EC.STORY.mono.enemy[0]), true);

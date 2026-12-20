@@ -67,3 +67,17 @@ Rusted relay beacon that lights amber when activated (off and on states); tall s
 Navy `#0d1626` · Charcoal `#1e232b` · Slate `#3a4452` · Rain blue `#6f8fb0` · Pale `#c9d6e3` · Amber `#e0a040` · Deep amber `#8a5a20` · Alarm red `#b03030`
 
 Feel free to send me the best picks; I'll extract the palette and build sprites to match.
+
+## Boss sheets
+
+### Crane Mech — sheet 2 (extra actions)
+Matches sheet 1 (`../echo-chip-raw/src/boss-crane-mech.jpg`). Save as `boss-crane-mech-2.jpg`; `tools/slice_boss.py` will read it as rows 5–10.
+
+> Pixel-art sprite sheet of the SAME Crane Mech boss as the reference: hulking grey armoured loader robot, rusted orange crane boom and hook mounted on its back, two square sledgehammer fists, cyan visor eyes, amber shoulder lamps, torn red cloth hanging at the waist. Side view, facing RIGHT, same size, scale and camera in every frame. Flat solid magenta background (#FF00FF), no shadows on the ground, no scenery. 6 columns × 6 rows, evenly spaced, each frame centred in its cell with the feet on the same baseline. Small white pixel label at the top-left of each row.
+> Rows:
+> 1. ROAR — wakes up: head lifts, visor flares cyan, lamps flash, steam vents from the shoulders, arms spread wide.
+> 2. HOOK — crane attack: torso twists, boom swings forward over its head, hook drops straight down on a cable, slams the ground, cable winds back up.
+> 3. STUCK — after a slam: both hammers wedged in the floor, robot tugs and strains, sparks at the wrists, finally wrenches them free.
+> 4. HURT — hit reaction: recoils backward, chest plate cracks, cyan sparks burst from the core, visor flickers off then on.
+> 5. STOMP — heavy walk cycle: 6 frames, slow lumbering steps forward, boom swaying.
+> 6. RAGE — overheating idle loop: armour glowing red-orange at the seams, steam jets, lamps flashing red, faster breathing motion.

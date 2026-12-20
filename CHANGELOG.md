@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### 2026-12-20 — Crane Mech is the Scar boss (D28)
+- James's boss sheet sliced by `tools/slice_boss.py` (24 frames: idle, slam, sweep, defeat) into `assets/boss/crane.png` + `assets/boss.js`.
+- Boss system now per type (`T.loop`, `T.harm`, `T.jams`, extra hitboxes `bossHz`). Crane Mech: SLAM shockwaves both ways, low SWEEP, stuck hammers = open, PUSH jams a wind-up, 3 HP, defeat animation.
+- Chip has 3 HP against bosses: a hit knocks him back with 1 s of invulnerability (blinks); HP pips under the energy bar. Husks still one-touch.
+- Less predictable: random attack order (never 3 the same), random pauses, new HOOK DROP (red mark tracks Chip, locks, hook falls), 30% faster on its last HP.
+- Arena lock: red barriers at the roof edges while the boss is awake, so a knockback can't throw Chip off the tower.
+- Crane Mech sheet 2 (roar, hook, stuck, hurt, stomp, rage) from the new art prompt: `slice_boss.py` scales and aligns both sheets into one 10-row sheet. Roar on wake, hook swing, stuck hammers while open, hurt on hit, rage loop on the last HP. Stomp is sliced but unused (the mech doesn't walk yet).
+- Field guide `crane` with the idle loop. BIBLE R11 records the retcon; Sky Lab big boss is open. Tests: 185 (bot wins with no deaths).
+
 ### 2026-12-20 — Touch controls v2 (D27)
 - Phone pad removed. Drag on the left half to move (and climb), tap the right half to jump; tap again in the air to double jump.
 - WAVE, PULL, PUSH as small corner buttons (PULL/PUSH appear with the Servo Arm). OPTIONS → ABILITY BUTTONS picks top right or top left; pause sits in the other corner.
