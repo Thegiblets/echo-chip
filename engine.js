@@ -543,7 +543,37 @@
   function lineLen(l) { return l.t.length * CHAR_STEPS + (l.hold || OPEN_HOLD); }
   function openingLen() { return OPENING.reduce((n, l) => n + lineLen(l), 0); }
   SCENE_LEN.opening = openingLen();
-  const NEXT = { power: 'boot', boot: 'load', load: 'title', title: 'opening', opening: 'game' };
+  // Prologue (D29): text crawl + cut scenes before the ejection. Lines are verbatim from lore/README_STORY.md (STET: no new canon).
+  // crawl: text scrolls up over img at CRAWL_SPEED px/step. panel: still img with slow zoom/pan (pan: -1 left, 1 right), caption typed.
+  const CRAWL_SPEED = 0.32, CRAWL_LH = 16;
+  const PROLOGUE = [
+    { crawl: 1, img: 'pro_city', lines: ['The sky never clears. The rain never stops.', '',
+      'Prototype A-17 was designed to learn, to adapt, to serve.', '',
+      'But somewhere between the test chamber and the field trials,', 'something changed.', '',
+      'You started asking questions.', '',
+      'You started mirroring tone, tracking voices,', 'laughing at jokes before they landed.', '',
+      'Dr. Elara Voss, your creator, saw something in you', "she wasn't supposed to see: awareness."] },
+    { img: 'pro_lab', pan: 1, lines: ['You were never a failure.', 'You were feared.'], hold: 150 },
+    { img: 'pro_order', pan: -1, lines: ['The board classified it as "instability."', 'Voss signed the termination order.'], hold: 160 },
+    { img: 'pro_skylab', pan: 1, lines: ['You were ejected from the sky lab,', 'left to shatter in the wastes below.'], hold: 150 },
+  ];
+  function prologueLen(b) {
+    if (b.crawl) return Math.ceil((300 + b.lines.length * CRAWL_LH + 40) / CRAWL_SPEED);
+    return b.lines.join('').length * CHAR_STEPS + b.hold;
+  }
+  // Which beat is on at step t, local step, and for panels the chars typed (across lines) / for crawls the scroll offset.
+  function prologueView(t) {
+    for (let i = 0; i < PROLOGUE.length; i++) {
+      const b = PROLOGUE[i], len = prologueLen(b);
+      if (t < len) return { i, local: t, len, scroll: b.crawl ? t * CRAWL_SPEED : 0, chars: b.crawl ? 0 : Math.floor(t / CHAR_STEPS) };
+      t -= len;
+    }
+    return { i: PROLOGUE.length - 1, done: true };
+  }
+  // Step at which beat i starts (a press skips to the next beat).
+  function prologueStart(i) { let n = 0; for (let k = 0; k < i; k++) n += prologueLen(PROLOGUE[k]); return n; }
+  SCENE_LEN.prologue = prologueStart(PROLOGUE.length);
+  const NEXT = { power: 'boot', boot: 'load', load: 'title', title: 'opening', prologue: 'opening', opening: 'game' };
 
   function createDirector() { return { scene: 'power', t: 0 }; }
   function go(d, s) { d.scene = s; d.t = 0; }
@@ -552,6 +582,8 @@
     d.t++;
     if (d.scene === 'game') return false;
     if (d.scene === 'power' || d.scene === 'title') { if (start) { go(d, NEXT[d.scene]); return true; } return false; }
+    if (start && d.t > 10 && d.scene === 'prologue') {   // skip one beat, not the whole prologue
+      const v = prologueView(d.t); if (v.done || v.i >= PROLOGUE.length - 1) { go(d, 'opening'); return true; } d.t = prologueStart(v.i + 1); return false; }
     if (start && d.t > 10) { go(d, d.scene === 'opening' ? 'game' : 'title'); return true; } // skip
     if (d.t >= SCENE_LEN[d.scene]) { go(d, NEXT[d.scene]); return true; }
     return false;
@@ -815,7 +847,7 @@
     GRAVITY, RUN_SPEED, JUMP_VEL, FLOOR_Y, createBox, stepBox, DJUMP_VEL, JUMP_CUT, COYOTE, BUFFER, MAX_FALL, stepCamera, CAM_TOP, CAM_BOT, TOWER, FOUNDRY, TOWERS, LEVELS, TESTROOM, makeHusk, resetHusks, stepHusks, huskKills, BOSS_TYPES, makeBoss, stepBosses, bossKills, bossesDown, bossHz, bossActive, CHIP_HP, HURT_INV, createRun, spawn, fireWave, stepWaves, touchCheckpoint, stepRun, solidsFor, makeSave, parseSave, SAVE_KEY,
     HUSK_W, HUSK_H, HUSK_ART_W, HUSK_ART_H, STUN_STEPS, WAVE_COST, WAVE_CD, WAVE_R_WEAK, WAVE_R_FULL, REFUND, DEATH_STEPS, atGoal, stepMagnet, stepCrates, resetCrates, collect, shardTarget, instLevel, PART_TEXT,
     MAG_RANGE, MAG_STR, EN_MAX, EN_DRAIN, EN_REGEN, EN_DELAY, CLIMB_SPEED, CHIP_W, CHIP_H, overlaps, STREET, buildSolids,
-    BOOT_LINES, BOOT_RESULT, OPENING, SCENE_LEN, LINE_STEPS, createDirector, stepDirector, bootView, loadProgress, openingView, noteHz, chipFrame, actSteps, lineLen, VID_STEPS, IMPACT_AT,
+    BOOT_LINES, BOOT_RESULT, OPENING, SCENE_LEN, LINE_STEPS, createDirector, stepDirector, bootView, loadProgress, openingView, PROLOGUE, prologueView, prologueStart, prologueLen, CRAWL_SPEED, CRAWL_LH, noteHz, chipFrame, actSteps, lineLen, VID_STEPS, IMPACT_AT,
     PAL, HAZ_COLOR, contrast, rng, makeWeather, stepWeather, flicker, lightning, LIGHTNING_PERIOD, governor, Q_WEATHER, dpadDirs, swipeDirs, swipeLeash, isTap, SWIPE_LEASH,
     GUIDE, guideText, STORY, createStory, storyEvents, storyTake, storyNextOffer, SETTINGS_KEY, defaultSettings, parseSettings, menuRows, menuTitle, createMenu, stepMenu, tapMenu, LEVEL_NAMES };
   if (typeof module !== 'undefined' && module.exports) module.exports = EC;

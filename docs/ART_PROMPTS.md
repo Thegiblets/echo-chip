@@ -81,3 +81,11 @@ Matches sheet 1 (`../echo-chip-raw/src/boss-crane-mech.jpg`). Save as `boss-cran
 > 4. HURT — hit reaction: recoils backward, chest plate cracks, cyan sparks burst from the core, visor flickers off then on.
 > 5. STOMP — heavy walk cycle: 6 frames, slow lumbering steps forward, boom swaying.
 > 6. RAGE — overheating idle loop: armour glowing red-orange at the seams, steam jets, lamps flashing red, faster breathing motion.
+
+## Prologue cut scenes (D29)
+Four wide stills, 16:9 (e.g. 1920×1080), pixel-style variant + style block. The game slowly zooms and pans them, so keep the subject centred with spare margin on all sides. Save as PNG to `assets/prologue/` with these exact names (no slicing needed); until a file exists the game draws a placeholder.
+
+1. **`pro_city.png`** — behind the opening text crawl. A drowned, ruined megacity at night under a solid storm ceiling; far above the clouds a sleek floating sky laboratory, its underside dotted with cyan lights, the only clean thing in the frame. Kept dark and low-contrast so pale text reads over it.
+2. **`pro_lab.png`** — "You were never a failure. You were feared." A sterile white-and-steel test chamber lit by cyan monitors. A tall woman scientist in a lab coat (Dr. Elara Voss, seen from behind or in profile, face half in shadow) stands over a small robot prototype on a test plinth: compact round chassis, cyan visor eyes, a short antenna. The robot looks up at her. Tense, quiet, intimate.
+3. **`pro_order.png`** — "The board classified it as 'instability.' Voss signed the termination order." Close-up of a desk at night under a single amber lamp: a printed order on a clipboard, an ink pen lying across a fresh signature, a cold cup of coffee, rain streaking the window behind. Text on the paper must be unreadable blur.
+4. **`pro_skylab.png`** — "You were ejected from the sky lab, left to shatter in the wastes below." The sky laboratory seen from below at an angle, an open airlock hatch in its belly spilling white light, a tiny falling silhouette just leaving it, the storm clouds below lit by lightning.

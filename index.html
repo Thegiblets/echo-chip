@@ -90,6 +90,7 @@
   if (window.EC_CHIP3) window.EC_ASSETS.chip3 = 'assets/chip3.png';
   Object.entries(window.EC_PROPS || {}).forEach(([k, p]) => { window.EC_ASSETS['prop_'+k] = p.src; });
   Object.entries(window.EC_BOSS || {}).forEach(([k, p]) => { window.EC_ASSETS['boss_'+k] = p.src; });
+  ['pro_city', 'pro_lab', 'pro_order', 'pro_skylab'].forEach(k => { window.EC_ASSETS[k] = 'assets/prologue/' + k + '.png'; });   // D29: optional, code-drawn fallback until the art exists
   Object.entries(window.EC_ASSETS || {}).forEach(([k, src]) => {
     const im = new Image(); im.onload = () => { IMG[k] = im; }; im.src = src;
   });
@@ -185,7 +186,8 @@
     if (scene === 'boot'){ sfx.coin(); lastBoot = 0; }
     if (scene === 'title'){ playMusic('title'); showVid(null); hasSave = !!readSave(); }
     if (scene === 'opening' && hasSave){ dir.scene = 'game'; dir.t = 0; scene = 'game'; }   // continue skips the opening
-    if (scene === 'opening'){ playMusic('drone'); lastLine = -1; }
+    if (scene === 'prologue'){ playMusic('drone'); lastLine = -1; }
+    if (scene === 'opening'){ if (musicOn !== SONGS.drone) playMusic('drone'); lastLine = -1; }   // keep the drone running on from the prologue
     if (scene === 'game'){ playMusic(null); showVid(null); document.body.classList.add('ingame'); if (pendingLevel !== null){ const d = readSave(); if (d){ fragsSaved = d.frags; story = EC.createStory(d.story); } loadLevel(pendingLevel, d ? { abil: d.abil, deaths: d.deaths } : {}); pendingLevel = null; }
       else if (hasSave) continueGame(); else { clearSave(); loadLevel(0); } }
   }
@@ -215,7 +217,7 @@
   function closeMenus(){ menus = []; menuHits = []; }
   function backMenu(){ menus.pop(); sfx.bad(); if (!menus.length && dir.scene === 'game') paused = false; }
   function toTitle(){ save(); closeMenus(); paused = false; ambStop(); levelVideo(null); document.body.classList.remove('ingame'); dir.scene = 'title'; dir.t = 0; enter('title'); }
-  function startNew(){ clearSave(); hasSave = false; story = EC.createStory(); closeMenus(); dir.scene = 'opening'; dir.t = 0; enter('opening'); }
+  function startNew(){ clearSave(); hasSave = false; story = EC.createStory(); closeMenus(); dir.scene = 'prologue'; dir.t = 0; enter('prologue'); }   // D29: prologue first
   function startGame(){ closeMenus(); dir.scene = 'game'; dir.t = 0; enter('game'); }
   function menuAct(r){
     const m = menus[menus.length - 1];
@@ -352,6 +354,11 @@
       if (v.shown > lastBoot){ lastBoot = v.shown; if (EC.BOOT_LINES[v.shown-1]) sfx.blip(); }
       if (dir.t % EC.LINE_STEPS === Math.floor(EC.LINE_STEPS/2)+1){ const r = EC.BOOT_RESULT[v.shown-1]; if (r) (r === 'OK' ? sfx.ok : sfx.bad)(); }
     }
+    if (dir.scene === 'prologue'){   // typing clicks on the cut-scene captions, a low thud on each new beat
+      const v = EC.prologueView(dir.t);
+      if (!v.done && v.i !== lastLine){ lastLine = v.i; lastChars = -1; thunder(); }
+      if (!v.done && !EC.PROLOGUE[v.i].crawl && v.chars !== lastChars && v.chars < EC.PROLOGUE[v.i].lines.join('').length){ lastChars = v.chars; if (v.chars % 2) sfx.type(); }
+    }
     if (dir.scene === 'opening'){
       const v = EC.openingView(dir.t), L = EC.OPENING[v.i];
       if (v.i !== lastLine){ lastLine = v.i; lastChars = -1; if (L.alarm) sfx.alarm(); if (L.impact){ sfx.impact(); shake = (L.vid && vidOk[L.vid]) ? 0 : 40; } }
@@ -427,6 +434,51 @@
     cx.textAlign = 'left';
   }
 
+  // ---- Prologue (D29): crawl + cut scenes. Art from assets/prologue/*.png, else a code-drawn backdrop ----
+  function drawProBg(key, p, pan){   // p 0..1 through the beat: slow zoom out + pan (Ken Burns)
+    const im = IMG[key];
+    if (im){ const z = 1.12 - 0.08*p, sc = Math.max(EC.W / im.width, EC.H / im.height) * z, w = im.width*sc, h = im.height*sc;
+      const slack = w - EC.W, x = -slack/2 + (pan || 0) * slack * (p - 0.5) * 0.9;
+      cx.drawImage(im, Math.round(x), Math.round((EC.H - h)/2), Math.round(w), Math.round(h)); return; }
+    const R = EC.rng(key.length * 97), g = cx.createLinearGradient(0, 0, 0, EC.H);
+    g.addColorStop(0, '#05080e'); g.addColorStop(1, key === 'pro_lab' ? '#0f2a33' : '#1e232b'); cx.fillStyle = g; cx.fillRect(0, 0, EC.W, EC.H);
+    const sx = (pan || 0) * 20 * (p - 0.5);
+    if (key === 'pro_city' || key === 'pro_skylab'){   // storm skyline, the lab a dark shape above the clouds
+      cx.fillStyle = '#0d1626'; for (let x = -20; x < EC.W + 20; x += 18 + R()*20){ const h = 40 + R()*110; cx.fillRect(x + sx*0.5, EC.H - h, 16 + R()*14, h); }
+      cx.fillStyle = '#e0a04044'; for (let n = 0; n < 50; n++) cx.fillRect(Math.round(R()*EC.W + sx*0.5), Math.round(EC.H - R()*120), 2, 2);
+      const ly = key === 'pro_skylab' ? 110 : 52, lw = key === 'pro_skylab' ? 220 : 120;
+      cx.fillStyle = '#1e232b'; cx.beginPath(); cx.ellipse(EC.W/2 + sx, ly, lw/2, lw/9, 0, 0, Math.PI*2); cx.fill(); cx.fillRect(EC.W/2 + sx - lw/6, ly - lw/7, lw/3, lw/7);
+      cx.fillStyle = '#5ae6f0'; for (let n = -3; n <= 3; n++) cx.fillRect(Math.round(EC.W/2 + sx + n*lw/9), ly + 2, 2, 2);
+      cx.fillStyle = 'rgba(111,143,176,0.18)'; cx.fillRect(0, ly + lw/9 + 6, EC.W, 26); }
+    else if (key === 'pro_lab'){   // test chamber: monitors, a tall figure, a small robot
+      for (let n = 0; n < 5; n++){ cx.fillStyle = '#5ae6f0' + (n % 2 ? '33' : '55'); cx.fillRect(40 + n*100 + sx, 60, 70, 44); }
+      cx.fillStyle = '#05080e'; cx.fillRect(330 + sx, 120, 34, 150); cx.beginPath(); cx.arc(347 + sx, 108, 16, 0, Math.PI*2); cx.fill();
+      cx.fillStyle = '#0a0f18'; cx.fillRect(220 + sx, 214, 30, 56); cx.fillRect(214 + sx, 196, 42, 24);
+      cx.fillStyle = '#5ae6f0'; cx.fillRect(226 + sx, 204, 6, 3); cx.fillRect(238 + sx, 204, 6, 3); }
+    else if (key === 'pro_order'){   // a document under a desk lamp, a signature in ink
+      const lg = cx.createRadialGradient(EC.W/2, 120, 10, EC.W/2, 120, 240); lg.addColorStop(0, 'rgba(224,160,64,0.35)'); lg.addColorStop(1, 'rgba(224,160,64,0)'); cx.fillStyle = lg; cx.fillRect(0, 0, EC.W, EC.H);
+      cx.save(); cx.translate(EC.W/2 + sx, 140); cx.rotate(-0.06); cx.fillStyle = '#c9c2b0'; cx.fillRect(-90, -100, 180, 230);
+      cx.fillStyle = '#6b6658'; for (let n = 0; n < 11; n++) cx.fillRect(-74, -82 + n*14, 100 + R()*48, 3);
+      cx.strokeStyle = '#1e232b'; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(-60, 100); for (let n = 0; n < 8; n++) cx.lineTo(-60 + n*12, 100 + (n % 2 ? -8 : 4)); cx.stroke(); cx.restore(); }
+  }
+  function drawPrologue(t){
+    const v = EC.prologueView(t); if (v.done) return;
+    const b = EC.PROLOGUE[v.i], p = v.local / v.len;
+    drawProBg(b.img, p, b.pan); drawRain(1);
+    if (b.crawl){
+      cx.fillStyle = 'rgba(5,8,14,0.55)'; cx.fillRect(0, 0, EC.W, EC.H);
+      b.lines.forEach((l, i) => { const y = EC.H + 20 + i * EC.CRAWL_LH - v.scroll; if (y < -10 || y > EC.H + 10 || !l) return;
+        cx.globalAlpha = Math.max(0, Math.min(1, (y - 20) / 60, (EC.H - y) / 30));
+        txt(l, EC.W/2, y, i === 0 ? P.amber : P.pale, i === 0 ? 12 : 10, 'center'); cx.globalAlpha = 1; });
+    } else {
+      cx.fillStyle = 'rgba(0,0,0,0.6)'; cx.fillRect(0, EC.H - 56, EC.W, 44);
+      let left = v.chars; b.lines.forEach((l, i) => { const n = Math.max(0, Math.min(l.length, left)); left -= l.length;
+        if (n) txt(l.slice(0, n), EC.W/2, EC.H - 38 + i * 16, P.pale, 11, 'center'); });
+    }
+    const fade = Math.max(0, 1 - v.local / 24, 1 - (v.len - v.local) / 24);   // fade through black between beats
+    if (fade > 0){ cx.fillStyle = `rgba(0,0,0,${fade})`; cx.fillRect(0, 0, EC.W, EC.H); }
+    txt('PRESS TO SKIP', EC.W-8, EC.H-4, P.slate, 8, 'right');
+  }
   function drawScene(){
     const t = dir.t;
     cx.save();
@@ -471,6 +523,7 @@
       }
       txt('(C) 1987 VOSS-DYNE        CREDIT 01', EC.W/2, 288, P.slate, 8, 'center');
     }
+    if (dir.scene === 'prologue') drawPrologue(t);
     if (dir.scene === 'opening'){
       const v = EC.openingView(t), L = EC.OPENING[v.i], pre = v.i < 4;
       showVid(L.vid || null);

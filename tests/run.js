@@ -107,6 +107,20 @@ t('director: opening skippable, ignores press in first 10 steps', () => {
 t('boot: lines reveal over time, all shown by end', () => {
   eq(EC.bootView(0).shown, 1); eq(EC.bootView(EC.SCENE_LEN.boot).shown, EC.BOOT_LINES.length);
 });
+t('prologue: crawl then 3 cut scenes, ends in the opening (D29)', () => {
+  eq(EC.PROLOGUE.length, 4); eq(!!EC.PROLOGUE[0].crawl, true);
+  const d = { scene: 'prologue', t: 0 }; for (let n = 0; n < EC.SCENE_LEN.prologue + 2 && d.scene === 'prologue'; n++) EC.stepDirector(d, false); eq(d.scene, 'opening');
+  eq(EC.SCENE_LEN.prologue / 60 < 75, true, 'under 75 s');
+});
+t('prologue: a press skips one beat, the last press goes to the opening', () => {
+  const d = { scene: 'prologue', t: 20 }; EC.stepDirector(d, true); eq(d.scene, 'prologue'); eq(EC.prologueView(d.t).i, 1);
+  d.t = EC.prologueStart(3) + 20; EC.stepDirector(d, true); eq(d.scene, 'opening');
+});
+t('prologue: every line is verbatim canon (README_STORY)', () => {
+  const canon = require('fs').readFileSync(__dirname + '/../lore/README_STORY.md', 'utf8').replace(/\s+/g, ' ');
+  EC.PROLOGUE.forEach(b => { const txt = b.lines.filter(Boolean).join(' ').replace(/\s+/g, ' ');
+    txt.split(/(?<=[.:])\s/).forEach(sent => { if (!canon.includes(sent.trim())) throw new Error('not canon: ' + sent); }); });
+});
 t('boot: memory lattice reports FRAGMENTED', () => { eq(EC.BOOT_RESULT[6], 'FRAGMENTED'); });
 t('load: progress 0 → 1', () => { eq(EC.loadProgress(0), 0); eq(EC.loadProgress(EC.SCENE_LEN.load), 1); });
 t('opening: uses STORY_ARC lines verbatim', () => {

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### 2026-12-20 — Prologue (D29)
+- NEW GAME → PROLOGUE → ejection opening → game. Crawl ("The sky never clears…" to "…awareness.") over the city, then cut scenes: the lab, the termination order, the sky lab. Verbatim README story lines; a test checks every sentence against `lore/README_STORY.md`.
+- Ken Burns zoom/pan, typed captions with clicks, thunder on each beat, fades through black, rain. A press skips one beat.
+- Art prompts for the 4 stills in `docs/ART_PROMPTS.md`; code-drawn placeholders until `assets/prologue/*.png` exist. Tests: 188.
+
 ### 2026-12-20 — Crane Mech is the Scar boss (D28)
 - James's boss sheet sliced by `tools/slice_boss.py` (24 frames: idle, slam, sweep, defeat) into `assets/boss/crane.png` + `assets/boss.js`.
 - Boss system now per type (`T.loop`, `T.harm`, `T.jams`, extra hitboxes `bossHz`). Crane Mech: SLAM shockwaves both ways, low SWEEP, stuck hammers = open, PUSH jams a wind-up, 3 HP, defeat animation.
