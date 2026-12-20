@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### 2026-12-20 — Field guide (D24)
+- First-encounter window with art (animated Chip, husk frames, part and beacon art), a kicker ("OH NO — THIS IS A HUSK", "PART RECOVERED"…), what it is, and a SURVIVE/TIP line. Once per save, stored with the story beats.
+- Entries: MOVEMENT (first level start), HUSK (first sighting), SHARD SENSE and SERVO ARM (pickup), BEACON (first checkpoint, teaches stand-still recall and the ghost). Keyboard or touch wording.
+- Closing needs a fresh press after ½ s so a held jump doesn't skip it. Pause → FIELD GUIDE re-reads any entry already met.
+- Tests: 155 passing; headless smoke clean.
+
 ### 2026-12-20 — Pause silences the world
 - Pausing fades the ambience bus out (rain, furnace, wind, thunder, drips) in ~0.1 s and back in on resume; menu blips still play.
 

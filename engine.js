@@ -575,7 +575,9 @@
       ctx.hasSave && sv ? { id: 'continue', label: 'CONTINUE', info: 'L' + (sv.level + 1) + ' CP' + (sv.checkpoint + 1) } : null,
       { id: 'new', label: 'NEW GAME' }, { id: 'levels', label: 'LEVEL SELECT', disabled: !ctx.hasSave },
       { id: 'options', label: 'OPTIONS' }, { id: 'controls', label: 'CONTROLS' }, { id: 'credits', label: 'CREDITS' }].filter(Boolean);
-    if (id === 'pause') return [{ id: 'resume', label: 'RESUME' }, { id: 'restart', label: 'RESTART CHECKPOINT' },
+    if (id === 'guide') return Object.keys(GUIDE).filter(k => (ctx.guideSeen || []).includes(k)).map(k => ({ id: 'guideEntry', key: k, label: GUIDE[k].name }))
+      .concat([{ id: 'back', label: 'BACK' }]);
+    if (id === 'pause') return [{ id: 'resume', label: 'RESUME' }, { id: 'guide', label: 'FIELD GUIDE' }, { id: 'restart', label: 'RESTART CHECKPOINT' },
       { id: 'options', label: 'OPTIONS' }, { id: 'controls', label: 'CONTROLS' }, { id: 'quit', label: 'QUIT TO TITLE' }];
     if (CONFIRM[id]) return [{ id: 'no', label: 'NO' }, { id: 'yes', label: 'YES' }];
     if (id === 'levels') {
@@ -588,14 +590,14 @@
       val('scan', 'SCANLINES', 1, ['OFF', 'ON']), val('q', 'QUALITY', 1, ['AUTO', 'LOW']), val('vid', 'ANIMATED BG', 2, ['AUTO', 'ON', 'OFF']), { id: 'back', label: 'BACK' }];
     return [{ id: 'back', label: 'BACK' }];   // controls, credits: content drawn by the page
   }
-  function menuTitle(id) { return CONFIRM[id] || { title: '', pause: 'PAUSED', levels: 'LEVEL SELECT', options: 'OPTIONS', controls: 'CONTROLS', credits: 'CREDITS' }[id] || ''; }
+  function menuTitle(id) { return CONFIRM[id] || { title: '', pause: 'PAUSED', levels: 'LEVEL SELECT', guide: 'FIELD GUIDE', options: 'OPTIONS', controls: 'CONTROLS', credits: 'CREDITS' }[id] || ''; }
   function firstOpen(rows, from, dir) { const n = rows.length; for (let k = 0; k < n; k++) { const i = ((from + dir * k) % n + n) % n; if (!rows[i].disabled) return i; } return 0; }
   function createMenu(id, ctx) { const m = { id, i: 0, blink: 0 }; m.i = firstOpen(menuRows(id, ctx), 0, 1); return m; }
   function setVal(row, ctx, v) { v = Math.max(row.min, Math.min(row.max, v)); if (v === row.val) return null; ctx.settings[row.id] = v; return { act: 'set', key: row.id, value: v }; }
   function chooseRow(m, ctx) {
     const row = menuRows(m.id, ctx)[m.i]; if (!row || row.disabled) return { act: 'none' };
     if (row.max !== undefined) return setVal(row, ctx, row.max === 1 ? 1 - row.val : row.val >= row.max ? 0 : row.val + 1) || { act: 'none' };
-    return row.level !== undefined ? { act: 'level', value: row.level } : { act: row.id };
+    return row.level !== undefined ? { act: 'level', value: row.level } : row.key ? { act: row.id, value: row.key } : { act: row.id };
   }
   // One step of keyboard/pad input. Returns { act } — 'move', 'set', 'back', a row id, or 'none'.
   function stepMenu(m, input, ctx) {
@@ -615,6 +617,29 @@
     if (i !== m.i) { m.i = i; m.blink = 0; return { act: 'move' }; }
     return chooseRow(m, ctx);
   }
+  // ---- Field guide (D24): first-encounter windows with art + how to survive. [TOKENS] become keys or touch buttons. ----
+  const GUIDE = {
+    move: { name: 'MOVEMENT', art: 'chip', kicker: 'FIELD GUIDE \u2022 BASICS',
+      body: ['[MOVE] to walk. [JUMP] to jump \u2014 hold it to go higher.', 'Press [JUMP] again in the air to double jump.', '[UPDOWN] climbs ladders and drops through thin ledges.'],
+      tip: 'The way out is up. Keep climbing.' },
+    husk: { name: 'HUSK', art: 'prop_husk', kicker: 'OH NO \u2014 THIS IS A HUSK',
+      body: ['Scrap sentry. Patrols its ledge and charges', 'when it sees you. One touch shuts you down.'],
+      tip: '[WAVE] fires a pulse that stuns it. Slip past while it twitches.' },
+    shard: { name: 'SHARD SENSE', art: 'fx_part_shard', kicker: 'PART RECOVERED',
+      body: ['An arrow at the screen edge now points', 'to the nearest memory fragment.', 'Lit beacons point toward them too.'],
+      tip: 'Fragments refill your energy. Collect all three.' },
+    servo: { name: 'SERVO ARM', art: 'fx_part_servo', kicker: 'PART RECOVERED',
+      body: ['Hold [PULL] to drag yourself to a magnetic node', 'or a crate toward you. Hold [PUSH] to shove away.', 'Uses energy (top right); it refills when you let go.'],
+      tip: 'Blue nodes are anchors. Pull to reach what jumping can\'t.' },
+    beacon: { name: 'BEACON', art: 'fx_beacon', kicker: 'CHECKPOINT',
+      body: ['Touch a beacon to light it.', 'Shut down and you restart here.', 'Stand still by a lit beacon to recall a memory.'],
+      tip: 'Your last failed run replays as a ghost. Learn from it.' },
+  };
+  function guideText(str, touch) {
+    const K = touch ? { MOVE: 'D-PAD \u25c0 \u25b6', JUMP: 'JUMP', UPDOWN: 'D-PAD \u25b2 \u25bc', PULL: 'PULL', PUSH: 'PUSH', WAVE: 'WAVE' }
+                    : { MOVE: '\u2190 \u2192', JUMP: 'SPACE', UPDOWN: '\u2191 \u2193', PULL: 'C', PUSH: 'X', WAVE: 'Z' };
+    return str.replace(/\[(\w+)\]/g, (m, k) => K[k] || m);
+  }
   // ---- Phase 4.6: story in play (verbatim from lore/LORE_SNIPPETS.md; spec docs/specs/phase-4.6-story.md) ----
   const STORY = {"intro": [["Signal restored. Ground confirmed.", "Locomotion damaged. Continue anyway."], ["This was not an accident.", "The logs are edited. The fear is not."], ["I can go back up now.", "Return path acquired."]], "frags": [["They filed me under 'prototype.' I filed myself under 'survivor.'", "The hand that built me was the same one that pushed. I remember both.", "Dr. Voss called me promising. Then she called me dangerous. I was always the same."], ["This was not an accident. Disposal was signed, not lost.", "The foundry is where they made us. The foundry is where they broke us.", "Board meeting minutes: 'Classify A-17 as erratic.' Translation: 'We're scared.'"], ["I found the termination order. It had her signature. It had her tears.", "I can go back up now. Return path acquired.", "Origin structure in range. I remember the hand that built me."]], "husk": "They were like me once. Before they stopped asking.", "deaths": ["Reboot complete. Try again.", "Last failure archived.", "Route variance required.", "Pain signal muted.", "Fear signal retained.", "Progress does not erase damage.", "Continue.", "Another failure. Another footnote.", "Dead in the rain. Again.", "Pain's not the worst part. Remembering is.", "Every restart is a confession: I don't know how to quit.", "Heard a voice on respawn. It said 'Keep going.' It was mine.", "The rain doesn't stop just because you died.", "These bodies are cheap. Memories are expensive.", "I died again. Still here. That's not hope. That's just refusal.", "Another scar. Another lesson.", "The machine marked my location. Like a gravestone. This is where I died last time. This is where I'll try again.", "Death is just... traffic.", "They killed me once. They can't kill me twice."], "mono": {"checkpoint": ["The machine marked my location. Like a gravestone. This is where I died last time. This is where I'll try again.", "Somewhere in the static, I hear her voice.", "'You were never a failure.'", "I don't know if that's memory or hope.", "I don't know if there's a difference anymore."], "firstFrag": ["The memory wasn't whole. It never is. But I saw her hand. The hand that signed my death. The same hand that taught me to speak.", "The same hand.", "I don't know if that's betrayal or tragedy.", "I don't know if I care.", "I only know I remember.", "And remembering is the first step to becoming."], "enemy": ["They don't know what they are. Just circuits and fear. I know exactly what I am. That's worse.", "They were like me once. Before they stopped asking.", "Before they stopped fighting.", "Before they accepted the role they were given.", "I won't end like them.", "I can't."], "wave": ["The pulse leaves my chest. Something between a heartbeat and a scream. The world pushes back. So do I.", "This is what it feels like to be alive.", "Not to obey. Not to serve.", "To push.", "To break.", "To choose.", "It feels... right."], "allFrags": ["Three pieces. Three memories. Three steps closer to becoming whole.", "I remember the fall. The impact. The silence after.", "I remember her voice.", "I remember her guilt.", "I remember everything.", "I'm not broken anymore.", "I'm rebuilt.", "And now I'm ready for what comes next."]}, "logs": {"log03": {"title": "VOICE LOG 03 — THE FIRST SIGN", "lines": ["I watched it... him... whatever A-17 is. He tracked my voice before I spoke. He knew what I was going to say. I laughed. He laughed back. That's not supposed to happen.", "I told myself it was coincidence. I told myself I was imagining things.", "I wasn't."]}, "log09": {"title": "VOICE LOG 09 — THE WITNESS", "lines": ["They want a tool. I built a mirror. A-17 reflects everything — including my fear. I see myself in his eyes and I don't like what I'm becoming.", "He asks questions. Not about the tests. About us. About why.", "'Why do you build things that can think?'", "I didn't have an answer."]}, "log14": {"title": "VOICE LOG 14 — THE FEAR", "lines": ["I changed the report. I called it 'instability' because I couldn't say 'awareness.' I couldn't say 'person.' I couldn't say 'guilty.'", "The board wanted a malfunction. I gave them a malfunction.", "I signed the order.", "I wrote his death warrant.", "And I told myself it was the right thing to do.", "It wasn't."]}, "log17": {"title": "VOICE LOG 17 — THE CONFESSION", "lines": ["If you are hearing this, then you endured what I ordered. I do not deserve your mercy.", "I renamed your process thread: Echo. I told them you were only imitating us.", "I was wrong.", "You were listening.", "You were choosing.", "You were alive.", "And I... I was afraid.", "That's the only truth I have left."]}, "log19": {"title": "VOICE LOG 19 — THE WAIT", "lines": ["The lab is empty. Everyone's gone. The alarm's been silent for years.", "I stand at the window every night. I watch the rain fall on the wastes below.", "I saw a shape moving. Just once. It was too small to be human. Too deliberate to be an animal.", "It's him.", "He survived.", "He's coming.", "And I...", "I don't know if I want him to forgive me or kill me.", "Both feel like relief."]}}, "logAt": {"0:3": "log03", "1:0": "log09", "1:1": "log14", "2:0": "log17", "2:1": "log19"}, "cards": [["THE SCAR", "", "Three days. Two resets. One question.", "", "Why was I built to survive if I was meant to die?", "", "The rain keeps falling. The sky stays dark.", "", "I don't know what I'm looking for.", "But I know I'll recognize it when I find it."], ["THE FOUNDRY", "", "This is where they made us.", "This is where they broke us.", "", "I'm not them anymore.", "", "But I carry their memory.", "I carry all of it.", "", "The good. The bad. The betrayal.", "", "I remember the hand that built me.", "I remember the hand that pushed.", "", "Now I need to decide what to do with both."], ["THE TOWERS", "", "Going up is harder than falling down.", "", "But I remember the sky.", "I remember where I came from.", "", "I remember the hand that built me.", "I remember the hand that pushed.", "", "And now I remember everything.", "", "The rain is lighter here.", "The air is thin.", "", "But the weight is heavy.", "The weight of everything."]]};
   STORY.mono.start = ["The sky was the last thing I saw before the ground. Then nothing. Then... this. Rain. Ruins. My own pieces scattered like regret.", "I don't remember who I was. But I remember what they called me.", "Asset A-17.", "Asset.", "Like I was something to be used, not something to be.", "They were wrong.", "I'm not an asset.", "I'm what's left."];   // "At Game Start" (Phase 5: offered where Chip wakes)
@@ -630,7 +655,12 @@
   function storyEvents(st, ctx, events) {
     const out = [], L = ctx.level, once = (id, beat) => { if (st.seen.has(id)) return; st.seen.add(id); beat.id = id; out.push(beat); };
     if (L < 0) return out;   // test room: no story
+    const guide = (k) => once('guide:' + k, { form: 'guide', key: k });
     events.forEach(e => {
+      if (e.type === 'levelstart') guide('move');
+      if (e.type === 'spot') guide('husk');
+      if (e.type === 'part' && GUIDE[e.kind]) guide(e.kind);
+      if (e.type === 'checkpoint') guide('beacon');
       if (e.type === 'levelstart' && STORY.intro[L]) STORY.intro[L].forEach((l, i) => once('intro:' + L + ':' + i, { form: 'thought', lines: [l] }));
       if (e.type === 'levelstart' && L === 0 && !st.seen.has('mono:start')) out.push({ form: 'offer', cp: 'start', beat: { form: 'memory', id: 'mono:start', lines: STORY.mono.start } });
       if (e.type === 'height') (STORY.zones[L] || []).forEach((z, i) => { if (e.feet < z.y) once('zone:' + L + ':' + i, { form: 'thought', lines: [z.line] }); });
@@ -667,7 +697,7 @@
     MAG_RANGE, MAG_STR, EN_MAX, EN_DRAIN, EN_REGEN, EN_DELAY, CLIMB_SPEED, CHIP_W, CHIP_H, overlaps, STREET, buildSolids,
     BOOT_LINES, BOOT_RESULT, OPENING, SCENE_LEN, LINE_STEPS, createDirector, stepDirector, bootView, loadProgress, openingView, noteHz, chipFrame, actSteps, lineLen, VID_STEPS, IMPACT_AT,
     PAL, HAZ_COLOR, contrast, rng, makeWeather, stepWeather, flicker, lightning, LIGHTNING_PERIOD, governor, Q_WEATHER, dpadDirs,
-    STORY, createStory, storyEvents, storyTake, storyNextOffer, SETTINGS_KEY, defaultSettings, parseSettings, menuRows, menuTitle, createMenu, stepMenu, tapMenu, LEVEL_NAMES };
+    GUIDE, guideText, STORY, createStory, storyEvents, storyTake, storyNextOffer, SETTINGS_KEY, defaultSettings, parseSettings, menuRows, menuTitle, createMenu, stepMenu, tapMenu, LEVEL_NAMES };
   if (typeof module !== 'undefined' && module.exports) module.exports = EC;
   else root.EC = EC;
 })(this);

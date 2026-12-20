@@ -214,7 +214,7 @@
   }
   let menus = [], menuHits = [], menuTap = null, attract = false, titleIdle = 0, pendingLevel = null;
   function mctx(){ const sv = readSave();
-    return { hasSave: !!sv, save: sv, settings: ST, frags: EC.LEVELS.map((L, i) => [((sv && sv.frags[i]) || []).length, (L.frags || []).length]) }; }
+    return { hasSave: !!sv, save: sv, settings: ST, guideSeen: [...story.seen].filter(id => id.startsWith('guide:')).map(id => id.slice(6)), frags: EC.LEVELS.map((L, i) => [((sv && sv.frags[i]) || []).length, (L.frags || []).length]) }; }
   function openMenu(id){ menus.push(EC.createMenu(id, mctx())); }
   function closeMenus(){ menus = []; menuHits = []; }
   function backMenu(){ menus.pop(); sfx.bad(); if (!menus.length && dir.scene === 'game') paused = false; }
@@ -232,6 +232,7 @@
       case 'new': return hasSave ? openMenu('erase') : startNew();
       case 'yes': return m.id === 'erase' ? startNew() : m.id === 'quit' ? toTitle() : (keepFrags(), loadLevel(lvIdx, { cp: run.cp }), closeMenus(), paused = false);
       case 'level': pendingLevel = r.value; return startGame();
+      case 'guideEntry': closeMenus(); paused = false; panel = guidePanel(r.value); panel.age = 0; return;
       case 'resume': closeMenus(); paused = false; return;
       case 'restart': case 'quit': return openMenu(r.act);
       default: return openMenu(r.act);   // levels, options, controls, credits
@@ -247,10 +248,11 @@
     menuTap = { x: (e.clientX - r.left) * EC.W / r.width, y: (e.clientY - r.top) * EC.H / r.height }; });
 
   // ---- Phase 4.6: story in play (EC.storyEvents decides; this shows it) ----
-  let lastLv = null, dbgStory = -1, offer = null, still = 0, story = EC.createStory(), thoughts = [], thought = null, panel = null, cardText = null, startPending = false;
+  let guideQ = [], lastLv = null, dbgStory = -1, offer = null, still = 0, story = EC.createStory(), thoughts = [], thought = null, panel = null, cardText = null, startPending = false;
   function storyFrom(evs){
     EC.storyEvents(story, { level: lvIdx, run }, evs).forEach(b => {
       if (b.form === 'offer'){ offer = b; still = 0; return; }
+      if (b.form === 'guide'){ guideQ.push(b.key); return; }
       if (b.form === 'thought'){ if (b.id === 'husk') thoughts.unshift({ line: b.lines[0], t: 0, now: 1 }); else thoughts.push({ line: b.lines[0], mem: b.memory, t: 0 }); }
       else if (b.form === 'card') cardText = { lines: b.lines, t: 0 };
       else { panel = { form: b.form, title: b.title || 'MEMORY', lines: b.lines, t: 0 }; sfx.blip(); }
@@ -258,7 +260,10 @@
     if (run) run.story = story.seen;
   }
   function panelLen(){ return panel.lines.join('').length; }
+  function guidePanel(k){ const g = EC.GUIDE[k], touch = matchMedia('(pointer:coarse)').matches;
+    return { form: 'guide', key: k, title: g.name, kicker: g.kicker, art: g.art, enemy: k === 'husk', lines: g.body.map(l => EC.guideText(l, touch)), tip: EC.guideText(g.tip, touch), t: 0, age: 0 }; }
   function stepPanel(o, len){   // typing: 2 chars/step; OK completes, then closes. Returns true when closed.
+    if (o.form === 'guide'){ o.age = (o.age || 0) + 1; o.t = len; return o.age > 30 && (input.pressed('jump') || input.pressed('wave') || input.pressed('pause') || tapped); }
     const was = Math.floor(o.t); o.t = Math.min(len, o.t + 2); if (Math.floor(o.t / 6) > Math.floor(was / 6) && o.t < len) sfx.type();
     if (input.pressed('jump') || input.pressed('wave') || tapped){ if (o.t < len) o.t = len; else return true; }
     return input.pressed('pause');
@@ -306,10 +311,11 @@
     if (menus.length){ stepMenus(); input.endStep(); return; }
     if (input.pressed('pause')){ paused = true; openMenu('pause'); sfx.ok(); input.endStep(); return; }
     if (input.pressed('restart')){ keepFrags(); loadLevel(lvIdx, { cp: run.cp }); }   // retry from the current checkpoint, keep progress
+    if (!panel && guideQ.length){ panel = guidePanel(guideQ.shift()); sfx.coin(); }
     if (panel){ if (stepPanel(panel, panelLen())){ panel = null; sfx.ok(); } tapped = false; input.endStep(); return; }   // memory before the chapter card
     if (cardText){ if (stepPanel(cardText, cardText.lines.join('').length)){ cardText = null; sfx.ok(); } tapped = false; input.endStep(); return; }
     if (card > 0){ card--; if (card === 0) startPending = true; input.endStep(); return; }
-    if (startPending && (input.down('left') || input.down('right') || input.down('jump'))){ startPending = false; storyFrom([{ type: 'levelstart' }]); }
+    if (startPending){ startPending = false; storyFrom([{ type: 'levelstart' }]); }   // field guide: movement window opens before the first step
     stepThought();
     if (!paused){
       { const evs = EC.stepRun(run, input, solids); storyFrom(evs.filter(e => e.type !== 'goal')); evs.forEach(e => { if (e.type === 'goal') storyFrom([e]); onEvent(e); }); }
@@ -672,7 +678,26 @@
     cx.font = 'italic 8px monospace'; cx.fillStyle = thought.mem ? P.frag : P.pale; cx.textAlign = 'center';
     cx.fillText('"' + thought.line.slice(0, n) + (n < thought.line.length ? '' : '"'), EC.W/2, EC.H - 18); cx.textAlign = 'left'; cx.globalAlpha = 1;
   }
+  function drawGuide(){   // field guide window: art left, name + how to survive right
+    const w = 440, h = 176, x = (EC.W - w) / 2, y = (EC.H - h) / 2, col = panel.enemy ? P.alarm : P.amber;
+    cx.fillStyle = 'rgba(6,10,18,0.7)'; cx.fillRect(0, 0, EC.W, EC.H);
+    cx.fillStyle = P.navy; cx.fillRect(x, y, w, h); cx.strokeStyle = P.slate; cx.strokeRect(x + .5, y + .5, w - 1, h - 1); cx.strokeStyle = col; cx.strokeRect(x + 2.5, y + 2.5, w - 5, h - 5);
+    cx.fillStyle = col; cx.fillRect(x + 3, y + 3, w - 6, 14); txt(panel.kicker, x + 10, y + 13, P.navy);
+    const ax = x + 12, ay = y + 26, aw = 116, ah = 116;   // art box
+    cx.fillStyle = '#05080e'; cx.fillRect(ax, ay, aw, ah); cx.strokeStyle = P.slate; cx.strokeRect(ax + .5, ay + .5, aw - 1, ah - 1);
+    if (panel.art === 'chip'){ const A = anims(); if (A.run && IMG.chip){ cx.save(); cx.translate(ax + aw/2, ay + ah - 14); cx.scale(3, 3);
+        const f = { name: 'run', index: A.run.start + (Math.floor(dirT() / 5) % A.run.n), sheet: A.run.sheet }; blitChip(f, 0, 0, 1); cx.restore(); } }
+    else { const im = IMG[panel.art], pr = panel.art.startsWith('prop_') ? PR[panel.art.slice(5)] : null;
+      if (im){ const sw = pr ? pr.w : im.width, sh = pr ? pr.h : im.height, fr = pr ? Math.floor(dirT() / 8) % pr.n : 0, k = Math.max(1, Math.floor(Math.min((aw - 12) / sw, (ah - 12) / sh)));
+        cx.drawImage(im, fr * sw, 0, sw, sh, Math.round(ax + (aw - sw*k)/2), Math.round(ay + (ah - sh*k)/2), sw*k, sh*k); } }
+    const tx = ax + aw + 14; txt(panel.title, tx, y + 40, col, 16);
+    panel.lines.forEach((l, i) => txt(l, tx, y + 60 + i * 12, P.pale));
+    const ty = y + 66 + panel.lines.length * 12; txt(panel.enemy ? 'SURVIVE' : 'TIP', tx, ty + 8, P.frag);
+    wrapLines([panel.tip], w - (tx - x) - 14, '8px monospace').forEach((l, i) => txt(l, tx, ty + 20 + i * 11, P.frag));
+    if (panel.age > 30 && (dirT() >> 4) & 1) txt('\u25bc OK', x + w - 14, y + h - 8, col, 8, 'right');
+  }
   function drawPanel(){   // memory (framed, cyan) or Voss voice log (full screen static, amber)
+    if (panel.form === 'guide') return drawGuide();
     const log = panel.form === 'log', font = (log ? '' : 'italic ') + '8px monospace', w = log ? 500 : 440;
     const lines = wrapLines(panel.lines, w - 30, font), shown = typed(lines, Math.floor(panel.t * lines.join('').length / Math.max(1, panelLen()))), h = lines.length * 11 + 44;
     if (log){ cx.fillStyle = 'rgba(6,10,18,0.94)'; cx.fillRect(0, 0, EC.W, EC.H);

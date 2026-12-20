@@ -620,7 +620,7 @@ t('menu: level select locks levels not reached, shows fragments', () => {
   eq(r[0].disabled, false); eq(r[1].disabled, false); eq(r[2].disabled, true); eq(r[2].label, '3 ????????'); eq(r[0].info, '\u25c6' + '2/3'); eq(r[3].info, 'SOON');
   const m = EC.createMenu('levels', { save: SV }); m.i = 1; eq(EC.stepMenu(m, keyIn('jump'), { save: SV }).value, 1); });
 t('menu: tap moves first, second tap chooses; value arrows set directly', () => { const ctx = { settings: EC.defaultSettings() }, m = EC.createMenu('pause', ctx);
-  eq(EC.tapMenu(m, 2, 0, ctx).act, 'move'); eq(EC.tapMenu(m, 2, 0, ctx).act, 'options');
+  eq(EC.tapMenu(m, 3, 0, ctx).act, 'move'); eq(EC.tapMenu(m, 3, 0, ctx).act, 'options');
   const o = EC.createMenu('options', ctx); eq(EC.tapMenu(o, 1, -1, ctx).value, 7); });
 t('settings: ANIMATED BG is AUTO/ON/OFF and clamps', () => { eq(EC.defaultSettings().vid, 0); eq(EC.parseSettings('{"vid":9}').vid, 2);
   const r = EC.menuRows('options', { settings: EC.defaultSettings() }).find(x => x.id === 'vid'); eq(r.names.join(), 'AUTO,ON,OFF'); });
@@ -632,6 +632,7 @@ t('save: reached keeps the highest level', () => { const r = EC.createRun(EC.TOW
   eq(EC.parseSave(JSON.stringify({ v: 1, level: 1, checkpoint: 0, abil: {}, deaths: 0, frags: {} })).reached, 1); });
 
 // ---- Phase 4.6: story in play ----
+const SE = (...a) => EC.storyEvents(...a).filter(b => b.form !== 'guide');   // field-guide beats tested separately
 { const lore = require('fs').readFileSync(require('path').join(__dirname, '..', 'lore', 'LORE_SNIPPETS.md'), 'utf8').replace(/\r/g, '');
   t('story: every line is verbatim from lore/LORE_SNIPPETS.md', () => {
     const all = [].concat(...EC.STORY.intro, ...EC.STORY.frags, EC.STORY.deaths, [EC.STORY.husk], ...Object.values(EC.STORY.mono),
@@ -639,8 +640,8 @@ t('save: reached keeps the highest level', () => { const r = EC.createRun(EC.TOW
     all.forEach(l => { if (!lore.includes(l)) throw new Error('not in lore: ' + l); }); }); }
 const ctx0 = () => ({ level: 0, run: EC.createRun(EC.TOWER) });
 t('story: level start gives the two intro thoughts once', () => { const st = EC.createStory(), c = ctx0();
-  const a = EC.storyEvents(st, c, [{ type: 'levelstart' }]).filter(b => b.form === 'thought'); eq(a.length, 2);
-  eq(EC.storyEvents(st, c, [{ type: 'levelstart' }]).filter(b => b.form === 'thought').length, 0); });
+  const a = SE(st, c, [{ type: 'levelstart' }]).filter(b => b.form === 'thought'); eq(a.length, 2);
+  eq(SE(st, c, [{ type: 'levelstart' }]).filter(b => b.form === 'thought').length, 0); });
 t('Phase 5: every Chapter 1 line appears (intro x4, fragments x3, card, start memory)', () => {
   const lore = require('fs').readFileSync(require('path').join(__dirname, '..', 'lore', 'LORE_SNIPPETS.md'), 'utf8').replace(/\r/g, '');
   const ch1 = lore.slice(lore.indexOf('Chapter 1: The Scar', lore.indexOf('Chapter Intro Lines')), lore.indexOf('Chapter 2: The Deeps', lore.indexOf('Chapter Intro Lines')));
@@ -649,39 +650,50 @@ t('Phase 5: every Chapter 1 line appears (intro x4, fragments x3, card, start me
   intro.forEach(l => { if (l.length < 40 && !have.includes(l)) throw new Error('missing: ' + l); });
   eq(EC.STORY.frags[0].length, 3); eq(EC.STORY.cards[0][0], 'THE SCAR'); if (EC.STORY.mono.start.length < 5) throw new Error('start memory'); });
 t('Phase 5: height thoughts fire once each, start memory is offered', () => { const st = EC.createStory(), c = ctx0();
-  eq(EC.storyEvents(st, c, [{ type: 'height', feet: 1200 }])[0].lines[0], 'No uplink. No command chain.'); eq(EC.storyEvents(st, c, [{ type: 'height', feet: 1100 }]).length, 0);
-  const o = EC.storyEvents(st, c, [{ type: 'levelstart' }]).find(b => b.form === 'offer'); eq(o.cp, 'start'); });
+  eq(SE(st, c, [{ type: 'height', feet: 1200 }])[0].lines[0], 'No uplink. No command chain.'); eq(SE(st, c, [{ type: 'height', feet: 1100 }]).length, 0);
+  const o = SE(st, c, [{ type: 'levelstart' }]).find(b => b.form === 'offer'); eq(o.cp, 'start'); });
 t('story: each fragment gives its own line, once', () => { const st = EC.createStory(), c = ctx0();
-  eq(EC.storyEvents(st, c, [{ type: 'frag', index: 1 }])[0].lines[0], EC.STORY.frags[0][1]); eq(EC.storyEvents(st, c, [{ type: 'frag', index: 1 }]).length, 0); });
+  eq(SE(st, c, [{ type: 'frag', index: 1 }])[0].lines[0], EC.STORY.frags[0][1]); eq(SE(st, c, [{ type: 'frag', index: 1 }]).length, 0); });
 t('story: checkpoints offer the checkpoint memory, then queued ones in order, marked seen only when taken', () => { const st = EC.createStory(), c = ctx0();
-  EC.storyEvents(st, c, [{ type: 'wave' }, { type: 'frag', index: 0 }]);
-  let a = EC.storyEvents(st, c, [{ type: 'checkpoint', index: 0 }]); eq(a[0].form, 'offer'); eq(a[0].beat.id, 'mono:checkpoint');
-  a = EC.storyEvents(st, c, [{ type: 'checkpoint', index: 1 }]); eq(a[0].beat.id, 'mono:checkpoint');   // not taken yet: offered again
-  EC.storyTake(st, a[0].beat); eq(EC.storyEvents(st, c, [{ type: 'checkpoint', index: 1 }])[0].beat.id, 'mono:firstFrag'); });
+  SE(st, c, [{ type: 'wave' }, { type: 'frag', index: 0 }]);
+  let a = SE(st, c, [{ type: 'checkpoint', index: 0 }]); eq(a[0].form, 'offer'); eq(a[0].beat.id, 'mono:checkpoint');
+  a = SE(st, c, [{ type: 'checkpoint', index: 1 }]); eq(a[0].beat.id, 'mono:checkpoint');   // not taken yet: offered again
+  EC.storyTake(st, a[0].beat); eq(SE(st, c, [{ type: 'checkpoint', index: 1 }])[0].beat.id, 'mono:firstFrag'); });
 t('story: a Voss log offer comes before a queued memory', () => { const st = EC.createStory(), c = ctx0();
-  EC.storyEvents(st, c, [{ type: 'frag', index: 0 }]);
-  const a = EC.storyEvents(st, c, [{ type: 'checkpoint', index: 3 }]); eq(a[0].beat.form, 'log'); eq(a[0].beat.id, 'log:log03'); EC.storyTake(st, a[0].beat);
-  eq(EC.storyEvents(st, c, [{ type: 'checkpoint', index: 3 }])[0].beat.id, 'mono:checkpoint'); });
+  SE(st, c, [{ type: 'frag', index: 0 }]);
+  const a = SE(st, c, [{ type: 'checkpoint', index: 3 }]); eq(a[0].beat.form, 'log'); eq(a[0].beat.id, 'log:log03'); EC.storyTake(st, a[0].beat);
+  eq(SE(st, c, [{ type: 'checkpoint', index: 3 }])[0].beat.id, 'mono:checkpoint'); });
 t('story: after a log plays, the same beacon offers the next memory', () => { const st = EC.createStory(), c = ctx0();
-  EC.storyEvents(st, c, [{ type: 'wave' }]); const a = EC.storyEvents(st, c, [{ type: 'checkpoint', index: 3 }]); EC.storyTake(st, a[0].beat);
+  SE(st, c, [{ type: 'wave' }]); const a = SE(st, c, [{ type: 'checkpoint', index: 3 }]); EC.storyTake(st, a[0].beat);
   const n = EC.storyNextOffer(st, 3); eq(n.cp, 3); eq(n.beat.id, 'mono:checkpoint'); EC.storyTake(st, n.beat); eq(EC.storyNextOffer(st, 2).beat.id, 'mono:wave'); });
 t('story: all fragments plays its memory at level end, before the card', () => { const st = EC.createStory(), c = ctx0();
-  c.run.L.frags.forEach(f => f.got = true); EC.storyEvents(st, c, [{ type: 'frag', index: 2 }]);
-  const a = EC.storyEvents(st, c, [{ type: 'goal' }]); eq(a.map(b => b.form).join(), 'memory,card'); eq(a[0].id, 'mono:allFrags'); });
+  c.run.L.frags.forEach(f => f.got = true); SE(st, c, [{ type: 'frag', index: 2 }]);
+  const a = SE(st, c, [{ type: 'goal' }]); eq(a.map(b => b.form).join(), 'memory,card'); eq(a[0].id, 'mono:allFrags'); });
 t('story: deaths give a thought every second death, rotating', () => { const st = EC.createStory(), c = ctx0();
-  eq(EC.storyEvents(st, c, [{ type: 'death' }]).length, 0); const a = EC.storyEvents(st, c, [{ type: 'death' }]);
-  EC.storyEvents(st, c, [{ type: 'death' }]); const b = EC.storyEvents(st, c, [{ type: 'death' }]);
+  eq(SE(st, c, [{ type: 'death' }]).length, 0); const a = SE(st, c, [{ type: 'death' }]);
+  SE(st, c, [{ type: 'death' }]); const b = SE(st, c, [{ type: 'death' }]);
   eq(a.length, 1); if (a[0].lines[0] === b[0].lines[0]) throw new Error('repeat'); });
 t('story: first husk spot thought once, queues the enemy memory', () => { const st = EC.createStory(), c = ctx0();
-  eq(EC.storyEvents(st, c, [{ type: 'spot' }])[0].lines[0], EC.STORY.husk); eq(EC.storyEvents(st, c, [{ type: 'spot' }]).length, 0); eq(st.queue.join(), 'enemy'); });
+  eq(SE(st, c, [{ type: 'spot' }])[0].lines[0], EC.STORY.husk); eq(SE(st, c, [{ type: 'spot' }]).length, 0); eq(st.queue.join(), 'enemy'); });
 t('story: level complete plays its card; test room has no story', () => { const st = EC.createStory();
-  eq(EC.storyEvents(st, ctx0(), [{ type: 'goal' }])[0].form, 'card'); eq(EC.storyEvents(st, { level: -1 }, [{ type: 'levelstart' }]).length, 0); });
-t('story: seen beats survive a save round-trip', () => { const st = EC.createStory(), c = ctx0(); EC.storyEvents(st, c, [{ type: 'levelstart' }]);
+  eq(SE(st, ctx0(), [{ type: 'goal' }])[0].form, 'card'); eq(SE(st, { level: -1 }, [{ type: 'levelstart' }]).length, 0); });
+t('story: seen beats survive a save round-trip', () => { const st = EC.createStory(), c = ctx0(); SE(st, c, [{ type: 'levelstart' }]);
   c.run.story = st.seen; const sv = EC.parseSave(JSON.stringify(EC.makeSave(0, c.run, {}, null)));
-  eq(EC.storyEvents(EC.createStory(sv.story), c, [{ type: 'levelstart' }]).filter(b => b.form === 'thought').length, 0); });
+  eq(SE(EC.createStory(sv.story), c, [{ type: 'levelstart' }]).filter(b => b.form === 'thought').length, 0); });
 t('story: spot event fires when a husk first sees Chip', () => { const r = EC.createRun(ARENA), h = r.L.husks[0];
   r.b.x = h.x - 30; r.b.y = h.y + h.h - r.b.h; const ev = EC.stepRun(r, EC.createInput(), []);
   if (!ev.some(e => e.type === 'spot')) throw new Error('no spot'); if (EC.stepRun(r, EC.createInput(), []).some(e => e.type === 'spot')) throw new Error('spot twice'); });
+
+// ---- Field guide (D24) ----
+t('guide: each entry shows once, on its first trigger', () => { const st = EC.createStory(), c = { level: 0, run: EC.createRun(EC.TOWER) };
+  const g = evs => EC.storyEvents(st, c, evs).filter(b => b.form === 'guide').map(b => b.key).join();
+  eq(g([{ type: 'levelstart' }]), 'move'); eq(g([{ type: 'spot' }]), 'husk'); eq(g([{ type: 'part', kind: 'servo' }]), 'servo');
+  eq(g([{ type: 'checkpoint', index: 0 }]), 'beacon'); eq(g([{ type: 'spot' }, { type: 'levelstart' }, { type: 'checkpoint', index: 1 }]), ''); });
+t('guide: keyboard and touch wording', () => { eq(EC.guideText('[PULL] / [WAVE]', false), 'C / Z'); eq(EC.guideText('[PULL] / [WAVE]', true), 'PULL / WAVE'); });
+t('guide: every entry has art, name, body and a survival tip', () => { Object.values(EC.GUIDE).forEach(g => { if (!g.art || !g.name || !g.body.length || !g.tip) throw new Error(g.name); }); });
+t('guide: pause menu FIELD GUIDE lists only entries already met', () => {
+  const r = EC.menuRows('guide', { guideSeen: ['husk', 'move'] }); eq(r.map(x => x.label).join(), 'MOVEMENT,HUSK,BACK');
+  const m = EC.createMenu('guide', { guideSeen: ['husk'] }); const a = EC.stepMenu(m, keyIn('jump'), { guideSeen: ['husk'] }); eq(a.act, 'guideEntry'); eq(a.value, 'husk'); });
 t('governor: slow frames drop quality, fast frames restore it', () => { let g;
   for (let i = 0; i < 200; i++) g = EC.governor(g, 33); eq(g.level, 0);
   for (let i = 0; i < 700; i++) g = EC.governor(g, 16.7); eq(g.level, 2); });   // 60 Hz vsync must recover
