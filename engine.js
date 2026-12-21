@@ -551,28 +551,29 @@
   function openingLen() { return OPENING.reduce((n, l) => n + lineLen(l), 0); }
   SCENE_LEN.opening = openingLen();
   // Prologue (D29): text crawl + cut scenes before the ejection. Lines are verbatim from lore/README_STORY.md (STET: no new canon).
-  // crawl: text scrolls up over img at CRAWL_SPEED px/step. panel: still img with slow zoom/pan (pan: -1 left, 1 right), caption typed.
-  const CRAWL_SPEED = 0.32, CRAWL_LH = 16;
+  // crawl: text drifts up over img (paced by CRAWL_TRAVEL). panel: still img with slow zoom/pan (pan: -1 left, 1 right), caption typed.
+  // Beats are timed to the recorded prologue narration (assets/voice/prologue.wav, 70 s): cue = second the beat starts.
+  // The crawl text starts on screen, drifts up, and stops with the last line mid-screen CRAWL_HOLD steps before the next cue.
+  const CRAWL_LH = 16, CRAWL_HOLD = 170, PROLOGUE_END = 71.5;
+  function crawlStops(b) { const start = 60, stop = 300 + 20 + (b.lines.length - 1) * CRAWL_LH - 300 * 0.62; return { start, stop }; }
   const PROLOGUE = [
-    { crawl: 1, img: 'pro_city', lines: ['The sky never clears. The rain never stops.', '',
+    { crawl: 1, cue: 0, img: 'pro_city', lines: ['The sky never clears. The rain never stops.', '',
       'Prototype A-17 was designed to learn, to adapt, to serve.', '',
       'But somewhere between the test chamber and the field trials,', 'something changed.', '',
       'You started asking questions.', '',
       'You started mirroring tone, tracking voices,', 'laughing at jokes before they landed.', '',
       'Dr. Elara Voss, your creator, saw something in you', "she wasn't supposed to see: awareness."] },
-    { img: 'pro_lab', pan: 1, lines: ['You were never a failure.', 'You were feared.'], hold: 150 },
-    { img: 'pro_order', pan: -1, lines: ['The board classified it as "instability."', 'Voss signed the termination order.'], hold: 160 },
-    { img: 'pro_skylab', pan: 1, lines: ['You were ejected from the sky lab,', 'left to shatter in the wastes below.'], hold: 150 },
+    { img: 'pro_lab', cue: 50.8, pan: 1, lines: ['You were never a failure.', 'You were feared.'] },
+    { img: 'pro_order', cue: 55.5, pan: -1, lines: ['The board classified it as "instability."', 'Voss signed the termination order.'] },
+    { img: 'pro_skylab', cue: 63.2, pan: 1, lines: ['You were ejected from the sky lab,', 'left to shatter in the wastes below.'] },
   ];
-  function prologueLen(b) {
-    if (b.crawl) return Math.ceil((300 + b.lines.length * CRAWL_LH + 40) / CRAWL_SPEED);
-    return b.lines.join('').length * CHAR_STEPS + b.hold;
-  }
+  PROLOGUE.forEach((b, i) => { b.len = Math.round(((PROLOGUE[i + 1] ? PROLOGUE[i + 1].cue : PROLOGUE_END) - b.cue) * 60); });
+  function prologueLen(b) { return b.len; }
   // Which beat is on at step t, local step, and for panels the chars typed (across lines) / for crawls the scroll offset.
   function prologueView(t) {
     for (let i = 0; i < PROLOGUE.length; i++) {
       const b = PROLOGUE[i], len = prologueLen(b);
-      if (t < len) return { i, local: t, len, scroll: b.crawl ? t * CRAWL_SPEED : 0, chars: b.crawl ? 0 : Math.floor(t / CHAR_STEPS) };
+      if (t < len) return { i, local: t, len, scroll: b.crawl ? (c => c.start + (c.stop - c.start) * Math.min(1, t / (len - CRAWL_HOLD)))(crawlStops(b)) : 0, chars: b.crawl ? 0 : Math.floor(t / CHAR_STEPS) };
       t -= len;
     }
     return { i: PROLOGUE.length - 1, done: true };
@@ -919,7 +920,7 @@
     GRAVITY, RUN_SPEED, JUMP_VEL, FLOOR_Y, createBox, stepBox, DJUMP_VEL, JUMP_CUT, COYOTE, BUFFER, MAX_FALL, stepCamera, CAM_TOP, CAM_BOT, TOWER, FOUNDRY, TOWERS, LEVELS, TESTROOM, makeHusk, resetHusks, stepHusks, huskKills, BOSS_TYPES, makeBoss, stepBosses, bossKills, bossesDown, bossHz, bossTarget, bossActive, CHIP_HP, HURT_INV, createRun, spawn, fireWave, stepWaves, touchCheckpoint, stepRun, solidsFor, makeSave, parseSave, SAVE_KEY,
     HUSK_W, HUSK_H, HUSK_ART_W, HUSK_ART_H, STUN_STEPS, WAVE_COST, WAVE_CD, WAVE_R_WEAK, WAVE_R_FULL, REFUND, DEATH_STEPS, atGoal, stepMagnet, stepCrates, resetCrates, collect, shardTarget, instLevel, PART_TEXT,
     MAG_RANGE, MAG_STR, EN_MAX, EN_DRAIN, EN_REGEN, EN_DELAY, CLIMB_SPEED, CHIP_W, CHIP_H, overlaps, STREET, buildSolids,
-    BOOT_LINES, BOOT_RESULT, OPENING, SCENE_LEN, LINE_STEPS, createDirector, stepDirector, bootView, loadProgress, openingView, PROLOGUE, prologueView, prologueStart, prologueLen, CRAWL_SPEED, CRAWL_LH, noteHz, MOTIF, THEME, MUSIC, themeLayers, musicStep, chipFrame, actSteps, lineLen, VID_STEPS, IMPACT_AT,
+    BOOT_LINES, BOOT_RESULT, OPENING, SCENE_LEN, LINE_STEPS, createDirector, stepDirector, bootView, loadProgress, openingView, PROLOGUE, prologueView, prologueStart, prologueLen, CRAWL_LH, noteHz, MOTIF, THEME, MUSIC, themeLayers, musicStep, chipFrame, actSteps, lineLen, VID_STEPS, IMPACT_AT,
     PAL, HAZ_COLOR, contrast, rng, makeWeather, stepWeather, flicker, lightning, LIGHTNING_PERIOD, governor, Q_WEATHER, dpadDirs, swipeDirs, swipeLeash, isTap, ablCorner, SWIPE_LEASH,
     GUIDE, guideText, voiceId, voiceLines, STORY, createStory, storyEvents, storyTake, storyNextOffer, SETTINGS_KEY, defaultSettings, parseSettings, menuRows, menuTitle, createMenu, stepMenu, tapMenu, LEVEL_NAMES };
   if (typeof module !== 'undefined' && module.exports) module.exports = EC;

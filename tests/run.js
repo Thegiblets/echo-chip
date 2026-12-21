@@ -112,6 +112,11 @@ t('prologue: crawl then 3 cut scenes, ends in the opening (D29)', () => {
   const d = { scene: 'prologue', t: 0 }; for (let n = 0; n < EC.SCENE_LEN.prologue + 2 && d.scene === 'prologue'; n++) EC.stepDirector(d, false); eq(d.scene, 'opening');
   eq(EC.SCENE_LEN.prologue / 60 < 75, true, 'under 75 s');
 });
+t('prologue: the crawl starts on screen and stops with the last line readable, for the narration (playtest)', () => {
+  const L = EC.PROLOGUE[0].lines, y = (i, t) => 300 + 20 + i * EC.CRAWL_LH - EC.prologueView(t).scroll;
+  eq(y(0, 0) < 300, true, 'first line visible at once'); const end = EC.prologueLen(EC.PROLOGUE[0]) - 1;
+  eq(y(L.length - 1, end) > 120 && y(L.length - 1, end) < 220, true, 'last line mid-screen at the end'); eq(end / 60 > 44, true, 'longer than the 45 s take, with hold');
+});
 t('prologue: a press skips one beat, the last press goes to the opening', () => {
   const d = { scene: 'prologue', t: 20 }; EC.stepDirector(d, true); eq(d.scene, 'prologue'); eq(EC.prologueView(d.t).i, 1);
   d.t = EC.prologueStart(3) + 20; EC.stepDirector(d, true); eq(d.scene, 'opening');

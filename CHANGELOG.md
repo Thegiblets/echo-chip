@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### 2026-12-21 — Recorded prologue narration
+- One 70 s narrator track for the whole prologue: `assets/voice/prologue.wav`. The prologue beats are timed to it (cues 0 / 50.8 / 55.5 / 63.2 s, end 71.5 s); skipping a beat seeks the track to that beat's line. Without the file, each beat falls back to a per-line voice as before.
+- Crawl: text starts on screen, drifts up with the narration, stops with "…awareness." mid-screen. Voice files may be .mp3 / .wav / .ogg / .m4a (manifest maps id → file). The earlier 45 s crawl take moved to the raw folder.
+- Voice script: paste-ready lines with `<break>` pauses and emotion tags (`tools/voice_script.js`). Tests: 198.
+
 ### 2026-12-21 — Echo's theme + stronger SFX (D31)
 - Title now plays Echo's theme (motif + bass + beat). Each level plays an ambient version in its own key (Scar A minor 84 bpm, Foundry D minor 92 with heavier kick, Towers E minor 100); the melody comes and goes over a 16-bar cycle. Boss fights switch to a 138 bpm driving version and back.
 - The theme grows with memories: fragments over the whole game add bass, drums (3), arpeggios (5), counter-melody (7), harmony (9). Collecting a fragment plays the 4-note motif.
