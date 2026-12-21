@@ -11,7 +11,10 @@
   /* Touch v2: drag left half = move, tap right half = jump; abilities as small buttons in a top corner (Options) */
   #pad{display:none}
   #abl,#pz{position:fixed;top:10px;display:flex;gap:8px;z-index:5}
-  #abl{right:10px} #pz{left:10px} body.abl-left #abl{right:auto;left:10px} body.abl-left #pz{left:auto;right:10px}
+  #abl{right:10px} #pz{left:10px}
+  body.abl-tl #abl{right:auto;left:10px} body.abl-tl #pz{left:auto;right:10px}
+  body.abl-br #abl{top:auto;bottom:16px} body.abl-bl #abl{top:auto;bottom:16px;right:auto;left:10px}
+  @media (min-width:600px) and (min-height:600px){ body #abl button{width:68px;height:68px;font-size:13px} body #abl{gap:12px} }   /* tablets: bigger targets */
   #abl button,#pz button{width:52px;height:52px;border:2px solid #e0a040;border-radius:6px;background:#1e232bb3;color:#e0a040;font:700 11px monospace;padding:0;opacity:.85}
   #abl button.on,#pz button.on{background:#e0a040;color:#1e232b;transform:translateY(2px)}
   #abl [data-a=wave]{border-color:#5ae6f0;color:#5ae6f0} #abl [data-a=wave].on{background:#5ae6f0;color:#1e232b}
@@ -82,7 +85,7 @@
     if (g.left && EC.isTap(performance.now() - g.t0, g.far)){ input.press('jump', id); setTimeout(() => input.release('jump', id), 180); }   // a still tap on the move side jumps too
   };
   addEventListener('pointerup', tUp); addEventListener('pointercancel', tUp);
-  setInterval(() => { document.body.classList.toggle('servo', !!(run && run.abil.servo)); document.body.classList.toggle('abl-left', ST.abl === 1); }, 250);
+  setInterval(() => { document.body.classList.toggle('servo', !!(run && run.abil.servo)); const c = EC.ablCorner(ST.abl, innerWidth, innerHeight); ['tr', 'tl', 'br', 'bl'].forEach(k => document.body.classList.toggle('abl-' + k, k === c)); }, 250);
 
   // ---- Assets: optional PNGs, code fallback (D17) ----
   const IMG = {};
@@ -788,7 +791,11 @@
           cx.fillRect(hx - 12, k.surf - 2, 24, 2); cx.fillRect(hx - 1, k.surf - 8, 2, 6); } }
       EC.bossHz(k).forEach(h => { if (h.kind !== 'shock') return; cx.fillStyle = (gameT>>1)&1 ? '#5ae6f0' : '#c9f6ff';   // floor shockwave
         cx.fillRect(Math.round(h.x), h.y + 4, h.w, h.h - 4); cx.fillRect(Math.round(h.x) + 3, h.y, h.w - 6, 4); });
-      if (k.state === 'open' && (gameT>>3)&1){ cx.fillStyle = '#5ae6f0'; cx.fillRect(k.x + 10, k.y - 6, 2, 2); cx.fillRect(k.x + 28, k.y - 9, 2, 2); }
+      if (k.state === 'open'){ const tb = EC.bossTarget(k), a = 0.35 + 0.35*Math.sin(gameT/3);   // stuck = hit me now: pulsing cyan outline over the whole mech
+        cx.strokeStyle = `rgba(90,230,240,${a})`; cx.lineWidth = 2; cx.strokeRect(Math.round(tb.x) + 1, Math.round(tb.y) + 1, tb.w - 2, tb.h - 2); cx.lineWidth = 1;
+        if ((gameT>>3)&1) txt('HIT IT!', k.x + k.w/2, dy - 8, P.frag, 8, 'center'); }
+      if (k.clang){ cx.globalAlpha = Math.min(1, k.clang / 10); txt('CLANG', k.x + k.w/2 + (k.clang & 1), k.y - 4 - (24 - k.clang), P.amber, 10, 'center'); cx.globalAlpha = 1;   // blocked: wait for it to get stuck
+        cx.fillStyle = '#ffd27a'; for (let n = 0; n < 4; n++) cx.fillRect(k.x + k.w/2 + Math.cos(n*1.7 + k.clang)*(26 - k.clang), k.y + 20 + Math.sin(n*1.7 + k.clang)*(26 - k.clang)*0.6, 2, 2); }
       if (k.state !== 'sleep' && k.state !== 'down') for (let n = 0; n < k.T.hp; n++){ cx.fillStyle = n < k.hp ? '#ff5a4a' : '#3a4452'; cx.fillRect(k.x + k.w/2 - k.T.hp*4 + n*8, dy - 2, 6, 3); }
     });
     (LV.bosses || []).forEach(k => {   // Phase 5.5 fallback (no sheet, e.g. Husk Prime): husk art at 2x

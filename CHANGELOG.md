@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### 2026-12-21 — Playtest fixes (Ethan)
+- Crane Mech: waves now check the whole visible mech (`bossTarget`, 76×72) with 8 px tolerance, not just the 40 px body; hits no longer need you by the hammer. Blocked waves show CLANG + sparks; while stuck it pulses a cyan outline and "HIT IT!".
+- Tablets: OPTIONS → ABILITY BUTTONS gets AUTO (bottom right on tablets, top right on phones) plus all four corners; 68 px buttons on tablets. Crane guide tip reworded for touch.
+- Tests: 193.
+
 ### 2026-12-20 — Voice (D30)
 - Narrator speaks the prologue and the opening's "you" lines; Chip speaks thoughts, memories, chapter cards and boss moments; Dr. Voss speaks her logs. Speech stops when a panel closes, holds on pause.
 - Browser speech now: picks neural "Natural"/Google voices first (Edge: Ryan for the narrator, Sonia for Voss), human voices at normal pitch, one sentence per utterance for natural pauses; Chip keeps a low synthetic pitch on a different voice than the narrator; recorded files in `assets/voice/<id>.mp3` take over line by line (`tools/voice_manifest.py`).

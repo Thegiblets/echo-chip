@@ -226,7 +226,7 @@
         else if (k.state === 'charge') { k.x += k.dir * T.charge * STEP;   // critique 10: edge check follows travel direction
           if ((k.dir < 0 && k.x <= k.x0) || (k.dir > 0 && k.x >= k.x1)) bossSet(k, 'open'); } } },
     // Crane Mech (Scar, D28): stands its ground, alternates SLAM (floor shockwaves both ways) and SWEEP (low hammer swing in front).
-    crane: { name: 'CRANE MECH', w: 40, h: 60, hp: 3, roar: 60, idle: 70, slamTell: 45, sweepTell: 40, hookTell: 50, sweep: 24, hookFall: 10, open: 70, hurt: 30, rest: 'idle',
+    crane: { name: 'CRANE MECH', w: 40, h: 60, hp: 3, roar: 60, idle: 70, slamTell: 45, sweepTell: 40, hookTell: 50, sweep: 24, hookFall: 10, open: 70, hurt: 30, rest: 'idle', target: { w: 76, h: 72 },
       shock: 150, shockW: 10, shockH: 10, reach: 100, sweepH: 16, hookW: 22, hookH: 26, hookDrop: 70, rage: 0.7,
       harm: { roar: 1, idle: 1, slamTell: 1, sweepTell: 1, hookTell: 1, sweep: 1, hook: 1 }, jams: { slamTell: 1, sweepTell: 1, hookTell: 1 },
       loop(k, b) { const T = k.T, cx = b.x + b.w / 2, kx = k.x + k.w / 2, sp = k.hp <= 1 ? T.rage : 1;   // last HP: everything 30% faster
@@ -269,7 +269,7 @@
   }
   function stepBosses(level, b, ev) {
     for (const k of level.bosses || []) {
-      const T = k.T; k.t++;
+      const T = k.T; k.t++; if (k.clang) k.clang--;
       k.hz.forEach(h => h.x += h.vx * STEP); k.hz = k.hz.filter(h => h.x + h.w > k.ax0 && h.x < k.ax1);
       if (k.state === 'sleep') {
         if (b.onGround && Math.abs(b.y + b.h - k.surf) < 1 && b.x + b.w > k.ax0 && b.x < k.ax1) { bossSet(k, 'roar'); ev.push({ type: 'boss_wake', boss: k.type }); }
@@ -280,16 +280,20 @@
       k.x = Math.max(k.x0, Math.min(k.x1, k.x)); k.jam = 0;
     }
   }
+  // Ethan's playtest: hits only landed near the hammer. The wave now checks the whole visible mech (T.target, centred on the body)
+  // with a little tolerance, not just the narrow body box used for contact damage.
+  const BOSS_TOL = 8;
+  function bossTarget(k) { const t = k.T.target; if (!t) return k; const c = k.x + k.w / 2; return { x: c - t.w / 2, y: k.surf - t.h, w: t.w, h: t.h }; }
   // A wave touching a boss: damage only while open.
   function waveBoss(run, w, ev) {
     for (const k of run.L.bosses || []) {
       if (k.fresh) { run.waves.forEach(v => { const n = v.hit.indexOf(k); if (n >= 0) v.hit.splice(n, 1); }); k.fresh = 0; }
       if (w.hit.includes(k) || k.state === 'sleep' || k.state === 'down') continue;
-      const nx = Math.max(k.x, Math.min(w.x, k.x + k.w)), ny = Math.max(k.y, Math.min(w.y, k.y + k.h));
-      if (Math.hypot(nx - w.x, ny - w.y) >= w.r) continue;
+      const tb = bossTarget(k), nx = Math.max(tb.x, Math.min(w.x, tb.x + tb.w)), ny = Math.max(tb.y, Math.min(w.y, tb.y + tb.h));
+      if (Math.hypot(nx - w.x, ny - w.y) >= w.r + BOSS_TOL) continue;
       w.hit.push(k);
       if (k.state === 'open') { k.hp--; bossSet(k, 'hurt'); refund(run, w); ev.push({ type: 'boss_hit', boss: k.type, hp: k.hp }); if (k.hp <= 0) ev.push({ type: 'boss_down', boss: k.type }); }
-      else if (k.state !== 'hurt') ev.push({ type: 'boss_block', boss: k.type });
+      else if (k.state !== 'hurt') { k.clang = 24; ev.push({ type: 'boss_block', boss: k.type }); }
     }
   }
   function bossKills(b, level) { return (level.bosses || []).some(k => (k.T.harm[k.state] && !(k.state === k.T.rest && k.t <= BOSS_GRACE) && overlaps(b, k)) || bossHz(k).some(h => overlaps(b, h))); }
@@ -692,6 +696,8 @@
   }
   // Keep the origin within SWIPE_LEASH of the finger so reversing direction is quick.
   function swipeLeash(ox, x) { return Math.abs(x - ox) > SWIPE_LEASH ? x - Math.sign(x - ox) * SWIPE_LEASH : ox; }
+  // Ability-button corner from the setting (0 AUTO): tablets (short side >= 600 CSS px) get the bottom right, near the thumb (playtest: iPad).
+  function ablCorner(abl, w, h) { return ['', 'tr', 'tl', 'br', 'bl'][abl] || (Math.min(w, h) >= 600 ? 'br' : 'tr'); }
   function isTap(ms, dist) { return ms < TAP_MS && dist < TAP_PX; }
   function dpadDirs(dx, dy, r) {
     const out = [], d = Math.hypot(dx, dy); if (d < r * 0.22) return out;
@@ -707,7 +713,7 @@
   function parseSettings(str) {
     const d = defaultSettings(); let o = null; try { o = JSON.parse(str); } catch (e) {}
     if (!o || typeof o !== 'object') return d;
-    const lim = { music: 10, sfx: 10, amb: 10, scan: 1, q: 1, vid: 2, abl: 1, vo: 10 };
+    const lim = { music: 10, sfx: 10, amb: 10, scan: 1, q: 1, vid: 2, abl: 4, vo: 10 };
     Object.keys(lim).forEach(k => { if (Number.isInteger(o[k])) d[k] = Math.max(0, Math.min(lim[k], o[k])); });
     return d;
   }
@@ -732,7 +738,7 @@
         .concat([{ id: 'back', label: 'BACK' }]);
     }
     if (id === 'options') return [val('music', 'MUSIC', 10), val('sfx', 'SFX', 10), val('amb', 'AMBIENCE', 10), val('vo', 'VOICE', 10),
-      val('scan', 'SCANLINES', 1, ['OFF', 'ON']), val('q', 'QUALITY', 1, ['AUTO', 'LOW']), val('vid', 'ANIMATED BG', 2, ['AUTO', 'ON', 'OFF']), val('abl', 'ABILITY BUTTONS', 1, ['TOP RIGHT', 'TOP LEFT']), { id: 'back', label: 'BACK' }];
+      val('scan', 'SCANLINES', 1, ['OFF', 'ON']), val('q', 'QUALITY', 1, ['AUTO', 'LOW']), val('vid', 'ANIMATED BG', 2, ['AUTO', 'ON', 'OFF']), val('abl', 'ABILITY BUTTONS', 4, ['AUTO', 'TOP RIGHT', 'TOP LEFT', 'BOTTOM RIGHT', 'BOTTOM LEFT']), { id: 'back', label: 'BACK' }];
     return [{ id: 'back', label: 'BACK' }];   // controls, credits: content drawn by the page
   }
   function menuTitle(id) { return CONFIRM[id] || { title: '', pause: 'PAUSED', levels: 'LEVEL SELECT', guide: 'FIELD GUIDE', options: 'OPTIONS', controls: 'CONTROLS', credits: 'CREDITS' }[id] || ''; }
@@ -781,7 +787,7 @@
       tip: 'Your last failed run replays as a ghost. Learn from it.' },
     crane: { name: 'CRANE MECH', art: 'crane', kicker: 'WARNING \u2014 CRANE MECH',
       body: ['A loader rig that never stopped working.', 'SLAM: shockwaves. SWEEP: low swing.', 'HOOK: drops where the red mark locks.'],
-      tip: '[JUMP] both or [PUSH] the wind-up. [WAVE] when stuck.' },
+      tip: '[JUMP] to clear both, or [PUSH] the wind-up. [WAVE] when stuck.' },
     prime: { name: 'HUSK PRIME', art: 'prop_husk', kicker: 'WARNING \u2014 HUSK PRIME',
       body: ['The biggest husk in the Scar. Your pulse', 'clangs off its plating. When it flashes, it charges.'],
       tip: '[JUMP] twice over the charge, or [PUSH] to jam it. [WAVE] while it slumps.' },
@@ -866,11 +872,11 @@
   function noteHz(n) { return 440 * Math.pow(2, (n - 69) / 12); }
 
   const EC = { W, H, STEP, MAX_STEPS, advance, KEYMAP, ACTIONS, createInput, magnetHalf,
-    GRAVITY, RUN_SPEED, JUMP_VEL, FLOOR_Y, createBox, stepBox, DJUMP_VEL, JUMP_CUT, COYOTE, BUFFER, MAX_FALL, stepCamera, CAM_TOP, CAM_BOT, TOWER, FOUNDRY, TOWERS, LEVELS, TESTROOM, makeHusk, resetHusks, stepHusks, huskKills, BOSS_TYPES, makeBoss, stepBosses, bossKills, bossesDown, bossHz, bossActive, CHIP_HP, HURT_INV, createRun, spawn, fireWave, stepWaves, touchCheckpoint, stepRun, solidsFor, makeSave, parseSave, SAVE_KEY,
+    GRAVITY, RUN_SPEED, JUMP_VEL, FLOOR_Y, createBox, stepBox, DJUMP_VEL, JUMP_CUT, COYOTE, BUFFER, MAX_FALL, stepCamera, CAM_TOP, CAM_BOT, TOWER, FOUNDRY, TOWERS, LEVELS, TESTROOM, makeHusk, resetHusks, stepHusks, huskKills, BOSS_TYPES, makeBoss, stepBosses, bossKills, bossesDown, bossHz, bossTarget, bossActive, CHIP_HP, HURT_INV, createRun, spawn, fireWave, stepWaves, touchCheckpoint, stepRun, solidsFor, makeSave, parseSave, SAVE_KEY,
     HUSK_W, HUSK_H, HUSK_ART_W, HUSK_ART_H, STUN_STEPS, WAVE_COST, WAVE_CD, WAVE_R_WEAK, WAVE_R_FULL, REFUND, DEATH_STEPS, atGoal, stepMagnet, stepCrates, resetCrates, collect, shardTarget, instLevel, PART_TEXT,
     MAG_RANGE, MAG_STR, EN_MAX, EN_DRAIN, EN_REGEN, EN_DELAY, CLIMB_SPEED, CHIP_W, CHIP_H, overlaps, STREET, buildSolids,
     BOOT_LINES, BOOT_RESULT, OPENING, SCENE_LEN, LINE_STEPS, createDirector, stepDirector, bootView, loadProgress, openingView, PROLOGUE, prologueView, prologueStart, prologueLen, CRAWL_SPEED, CRAWL_LH, noteHz, chipFrame, actSteps, lineLen, VID_STEPS, IMPACT_AT,
-    PAL, HAZ_COLOR, contrast, rng, makeWeather, stepWeather, flicker, lightning, LIGHTNING_PERIOD, governor, Q_WEATHER, dpadDirs, swipeDirs, swipeLeash, isTap, SWIPE_LEASH,
+    PAL, HAZ_COLOR, contrast, rng, makeWeather, stepWeather, flicker, lightning, LIGHTNING_PERIOD, governor, Q_WEATHER, dpadDirs, swipeDirs, swipeLeash, isTap, ablCorner, SWIPE_LEASH,
     GUIDE, guideText, voiceId, voiceLines, STORY, createStory, storyEvents, storyTake, storyNextOffer, SETTINGS_KEY, defaultSettings, parseSettings, menuRows, menuTitle, createMenu, stepMenu, tapMenu, LEVEL_NAMES };
   if (typeof module !== 'undefined' && module.exports) module.exports = EC;
   else root.EC = EC;

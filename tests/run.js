@@ -469,6 +469,12 @@ t('crane: SWEEP hits low in front, not above it', () => {
   eq(h.kind, 'sweep'); eq(h.x + h.w, k.x); eq(EC.bossKills({ x: k.x - 40, y: k.surf - 30, w: 14, h: 30 }, run.L), true);
   eq(EC.bossKills({ x: k.x - 40, y: k.surf - 30 - 20, w: 14, h: 30 }, run.L), false);
 });
+t('crane: a wave hits anywhere on the visible mech while stuck, not only near the hammer (playtest)', () => {
+  const run = craneRun(), k = bossOf(run), cx = k.x + k.w / 2;
+  [-1, 1].forEach(side => { k.state = 'open'; k.hp = 3; const wx = cx + side * (38 + 50), w = { x: wx, y: k.surf - 15, r: 54, hit: [], refund: 0, max: 60 };
+    run.waves = [w]; EC.stepWaves(run, []); eq(k.hp, 2, 'side ' + side); });
+});
+t('crane: a blocked wave says CLANG', () => { const run = craneRun(), k = bossOf(run); k.state = 'idle'; k.t = 1; run.waves = [{ x: k.x, y: k.y, r: 30, hit: [], refund: 0, max: 60 }]; EC.stepWaves(run, []); eq(k.clang > 0, true); });
 t('crane: PUSH during a wind-up jams it open', () => {
   const run = craneRun(), k = bossOf(run); k.state = 'sweepTell'; k.t = 5; k.jam = 1; EC.stepBosses(run.L, run.b, []); eq(k.state, 'open');
 });
@@ -761,8 +767,9 @@ t('touch v2: small drags are dead, sideways drags move, steep drags climb', () =
   eq(EC.swipeDirs(3, -40).join(), 'up'); eq(EC.swipeDirs(-2, 40).join(), 'down'); });
 t('touch v2: the origin follows the finger so reversing is quick', () => { eq(EC.swipeLeash(0, 30), 0); eq(EC.swipeLeash(0, 200), 200 - EC.SWIPE_LEASH); eq(EC.swipeLeash(100, 0), EC.SWIPE_LEASH); });
 t('touch v2: a tap is short and still', () => { eq(EC.isTap(120, 4), true); eq(EC.isTap(400, 4), false); eq(EC.isTap(120, 30), false); });
-t('settings: ABILITY BUTTONS corner is TOP RIGHT/TOP LEFT', () => { eq(EC.defaultSettings().abl, 0); eq(EC.parseSettings('{"abl":5}').abl, 1);
-  eq(EC.menuRows('options', { settings: EC.defaultSettings() }).find(x => x.id === 'abl').names.join(), 'TOP RIGHT,TOP LEFT'); });
+t('settings: ABILITY BUTTONS AUTO puts them bottom right on tablets, top right on phones', () => { eq(EC.defaultSettings().abl, 0); eq(EC.parseSettings('{"abl":9}').abl, 4);
+  eq(EC.menuRows('options', { settings: EC.defaultSettings() }).find(x => x.id === 'abl').names.join(), 'AUTO,TOP RIGHT,TOP LEFT,BOTTOM RIGHT,BOTTOM LEFT');
+  eq(EC.ablCorner(0, 1180, 820), 'br'); eq(EC.ablCorner(0, 844, 390), 'tr'); eq(EC.ablCorner(2, 1180, 820), 'tl'); eq(EC.ablCorner(4, 844, 390), 'bl'); });
 t('dpad: centre is dead, cardinals single, diagonals double', () => {
   eq(EC.dpadDirs(3, 2, 60).length, 0); eq(EC.dpadDirs(50, 0, 60).join(), 'right'); eq(EC.dpadDirs(-50, 3, 60).join(), 'left');
   eq(EC.dpadDirs(0, -50, 60).join(), 'up'); eq(EC.dpadDirs(2, 50, 60).join(), 'down'); eq(EC.dpadDirs(40, -40, 60).sort().join(), 'right,up'); });
