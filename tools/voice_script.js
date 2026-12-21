@@ -21,13 +21,13 @@ const TAGS = [   // [match in the text, tag before the sentence]
   ['Both feel like relief', '[a broken laugh]'], ['I can\'t.', '[flat]'], ['They killed me once', '[defiant]'], ['This is what it feels like to be alive', '[wonder]'],
   ['Dead in the rain. Again.', '[dry]'], ['That\'s worse.', '[flat]'],
 ];
-const INLINE = [[': awareness.', ': <break time="1.2s" /> awareness.']];   // pauses inside a sentence
+const INLINE = [[': awareness.', ': <break time="1.1s" /> awareness.']];   // pauses inside a sentence
 function tagged(l) {
   const text = l.text.replace(/\b(Dr|Mr|Mrs|Ms)\. /g, '$1\u2024\u00a0');   // titles are not sentence ends (placeholder dot)
   const parts = text.match(/[^.!?]+(?:\.\.\.|[.!?])*['"”]*\s*/g) || [text];
   return MOOD[l.speaker] + ' ' + parts.map(p => p.trim()).filter(Boolean).map((p, i, all) => {
     const t = TAGS.find(([m]) => p.includes(m)), pre = t ? t[1] + ' ' : '';
-    const gap = i === all.length - 1 ? '' : ` <break time="${(p.endsWith('...') ? GAP[l.speaker] * 1.6 : GAP[l.speaker]).toFixed(1)}s" />`;
+    const gap = i === all.length - 1 ? '' : ` <break time="${Math.min(1.1, p.endsWith('...') ? GAP[l.speaker] * 1.6 : GAP[l.speaker]).toFixed(1)}s" />`;
     return pre + INLINE.reduce((q, [a, b]) => q.split(a).join(b), p) + gap;
   }).join(' ').replace(/\u2024\u00a0/g, '. ');
 }
@@ -35,5 +35,11 @@ md += '\n## Paste-ready, by voice (with delivery tags)\n\nGenerate one take per 
 ['narrator', 'chip', 'voss'].forEach(sp => {
   md += `\n### ${who[sp]}\nVoice direction: ${DIR[sp]}\n\n`;
   L.filter(l => l.speaker === sp).forEach(l => { md += `**${l.id}.mp3** (${l.where})\n\n> ${tagged(l)}\n\n`; });
+});
+// One long take per voice: every line in script order with a 2.5 s gap, so tools/voice_cues.py can find each line.
+md += '\n## One long take per voice\n\nPaste the whole block for a voice as ONE generation and save it as `assets/voice/<voice>.mp3` (or .wav). Then run `python tools/voice_cues.py <voice>`: it finds the 2.5 s gaps and maps each stretch of speech to its line, in this order. Keep every pause inside a line shorter than 1.2 s, and do not reorder, add or skip lines.\n';
+['narrator', 'chip', 'voss'].forEach(sp => {
+  const lines = L.filter(l => l.speaker === sp);
+  md += `\n### ${who[sp]} → \`assets/voice/${sp}.mp3\` (${lines.length} lines)\n\n\`\`\`\n` + lines.map(tagged).join(' <break time="2.5s" />\n') + '\n\`\`\`\n';
 });
 fs.writeFileSync('docs/VOICE_SCRIPT.md', md); console.log(L.length, 'lines -> docs/VOICE_SCRIPT.md');

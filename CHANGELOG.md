@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### 2026-12-21 — One long take per voice
+- Record all of a voice's lines in one file (`assets/voice/chip.mp3` etc.): the voice script has a paste-ready block per voice with 2.5 s gaps; `tools/voice_cues.py <voice>` finds the gaps and writes each line's start/end to `assets/voice/cues.js`; the game plays just that stretch. Single-line files still win, then the long take, then browser speech.
+
 ### 2026-12-21 — Recorded prologue narration
 - One 70 s narrator track for the whole prologue: `assets/voice/prologue.wav`. The prologue beats are timed to it (cues 0 / 50.8 / 55.5 / 63.2 s, end 71.5 s); skipping a beat seeks the track to that beat's line. Without the file, each beat falls back to a per-line voice as before.
 - Crawl: text starts on screen, drifts up with the narration, stops with "…awareness." mid-screen. Voice files may be .mp3 / .wav / .ogg / .m4a (manifest maps id → file). The earlier 45 s crawl take moved to the raw folder.

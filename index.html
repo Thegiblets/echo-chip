@@ -35,6 +35,7 @@
 <script src="assets/props.js"></script>
 <script src="assets/boss.js"></script>
 <script src="assets/voice/manifest.js"></script>
+<script src="assets/voice/cues.js"></script>
 <script>
 (function(){
   'use strict';
@@ -298,6 +299,8 @@
                    chip: { rate: 0.9, pitch: 0.4, gap: 350, want: /\b(andrew|guy|davis|eric|christopher|mark|david|alex|fred)\b/i, male: 1 },
                    voss: { rate: 0.86, pitch: 0.95, gap: 500, want: /\b(sonia|libby|aria|jenny|emma|michelle|samantha|zira|hazel|susan|karen|uk english female)\b/i } };
     let voices = [], au = null;
+    const CUES = window.EC_VOICE_CUES || {}, takes = {};
+    const longTake = sp => takes[sp] || (takes[sp] = Object.assign(new Audio('assets/voice/' + CUES[sp].file), { preload: 'auto' }));
     const load = () => { voices = synth ? synth.getVoices().filter(v => /^en/i.test(v.lang)) : []; };
     if (synth){ load(); synth.onvoiceschanged = load; }
     // Best voice for a speaker: neural/"Natural"/online voices first (Edge, Windows 11, Chrome's Google voices), then name match, then en-GB/en-US.
@@ -311,6 +314,9 @@
     function speak(sp, text){
       stop(); if (!ST.vo || !text) return; const id = EC.voiceId(sp, text);
       if (files[id]){ au = new Audio('assets/voice/' + files[id]); au.volume = ST.vo / 10; au.play().catch(() => {}); return; }
+      const cue = CUES[sp] && CUES[sp].lines[id];   // one long take per voice: play just this line's stretch
+      if (cue){ const a = longTake(sp); a.volume = ST.vo / 10; a.currentTime = cue[0]; au = a; const my = seq;
+        a.play().catch(() => {}); const end = () => { if (my === seq && au === a){ if (a.currentTime >= cue[1] || a.ended){ a.pause(); au = null; } else requestAnimationFrame(end); } }; requestAnimationFrame(end); return; }
       if (!synth) return; const P = PROF[sp], v = pick(sp);
       const parts = (text.match(/[^.!?]+[.!?'"”]*\s*/g) || [text]).map(t => t.trim()).filter(Boolean), my = ++seq;
       if (sp === 'narrator') bed();

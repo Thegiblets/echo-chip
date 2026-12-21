@@ -81,7 +81,7 @@ Voice direction: Deep, slow, grave noir narrator; long pauses between sentences;
 
 **narrator-14vdvgl.mp3** (prologue 1)
 
-> [grave, slow] The sky never clears. <break time="0.9s" /> The rain never stops. <break time="0.9s" /> Prototype A-17 was designed to learn, to adapt, to serve. <break time="0.9s" /> But somewhere between the test chamber and the field trials, something changed. <break time="0.9s" /> You started asking questions. <break time="0.9s" /> You started mirroring tone, tracking voices, laughing at jokes before they landed. <break time="0.9s" /> Dr. Elara Voss, your creator, saw something in you she wasn't supposed to see: <break time="1.2s" /> awareness.
+> [grave, slow] The sky never clears. <break time="0.9s" /> The rain never stops. <break time="0.9s" /> Prototype A-17 was designed to learn, to adapt, to serve. <break time="0.9s" /> But somewhere between the test chamber and the field trials, something changed. <break time="0.9s" /> You started asking questions. <break time="0.9s" /> You started mirroring tone, tracking voices, laughing at jokes before they landed. <break time="0.9s" /> Dr. Elara Voss, your creator, saw something in you she wasn't supposed to see: <break time="1.1s" /> awareness.
 
 **narrator-hhyv5d.mp3** (prologue 2)
 
@@ -327,3 +327,82 @@ Voice direction: Tired, guilty scientist recording a private voice log at night;
 
 > [tired, close to the mic] The lab is empty. <break time="0.7s" /> Everyone's gone. <break time="0.7s" /> The alarm's been silent for years. <break time="0.7s" /> I stand at the window every night. <break time="0.7s" /> I watch the rain fall on the wastes below. <break time="0.7s" /> I saw a shape moving. <break time="0.7s" /> Just once. <break time="0.7s" /> It was too small to be human. <break time="0.7s" /> Too deliberate to be an animal. <break time="0.7s" /> [whispers] It's him. <break time="0.7s" /> [whispers] He survived. <break time="0.7s" /> He's coming. <break time="0.7s" /> And I... <break time="1.1s" /> I don't know if I want him to forgive me or kill me. <break time="0.7s" /> [a broken laugh] Both feel like relief.
 
+
+## One long take per voice
+
+Paste the whole block for a voice as ONE generation and save it as `assets/voice/<voice>.mp3` (or .wav). Then run `python tools/voice_cues.py <voice>`: it finds the 2.5 s gaps and maps each stretch of speech to its line, in this order. Keep every pause inside a line shorter than 1.2 s, and do not reorder, add or skip lines.
+
+### NARRATOR → `assets/voice/narrator.mp3` (6 lines)
+
+```
+[grave, slow] The sky never clears. <break time="0.9s" /> The rain never stops. <break time="0.9s" /> Prototype A-17 was designed to learn, to adapt, to serve. <break time="0.9s" /> But somewhere between the test chamber and the field trials, something changed. <break time="0.9s" /> You started asking questions. <break time="0.9s" /> You started mirroring tone, tracking voices, laughing at jokes before they landed. <break time="0.9s" /> Dr. Elara Voss, your creator, saw something in you she wasn't supposed to see: <break time="1.1s" /> awareness. <break time="2.5s" />
+[grave, slow] You were never a failure. <break time="0.9s" /> [low] You were feared. <break time="2.5s" />
+[grave, slow] The board classified it as "instability." <break time="0.9s" /> [cold] Voss signed the termination order. <break time="2.5s" />
+[grave, slow] [heavy] You were ejected from the sky lab, left to shatter in the wastes below. <break time="2.5s" />
+[grave, slow] The sky is black. <break time="0.9s" /> The rain is cold. <break time="2.5s" />
+[grave, slow] [softly] You don't remember your name.
+```
+
+### CHIP → `assets/voice/chip.mp3` (49 lines)
+
+```
+[quiet, synthetic] Signal restored. <break time="0.5s" /> Ground confirmed. <break time="2.5s" />
+[quiet, synthetic] Locomotion damaged. <break time="0.5s" /> Continue anyway. <break time="2.5s" />
+[quiet, synthetic] This was not an accident. <break time="2.5s" />
+[quiet, synthetic] The logs are edited. <break time="0.5s" /> The fear is not. <break time="2.5s" />
+[quiet, synthetic] I can go back up now. <break time="2.5s" />
+[quiet, synthetic] Return path acquired. <break time="2.5s" />
+[quiet, synthetic] No uplink. <break time="0.5s" /> No command chain. <break time="2.5s" />
+[quiet, synthetic] Alone is still online. <break time="2.5s" />
+[quiet, synthetic] They filed me under 'prototype.' <break time="0.5s" /> I filed myself under 'survivor.' <break time="2.5s" />
+[quiet, synthetic] The hand that built me was the same one that pushed. <break time="0.5s" /> I remember both. <break time="2.5s" />
+[quiet, synthetic] Dr. Voss called me promising. <break time="0.5s" /> Then she called me dangerous. <break time="0.5s" /> I was always the same. <break time="2.5s" />
+[quiet, synthetic] This was not an accident. <break time="0.5s" /> Disposal was signed, not lost. <break time="2.5s" />
+[quiet, synthetic] The foundry is where they made us. <break time="0.5s" /> The foundry is where they broke us. <break time="2.5s" />
+[quiet, synthetic] Board meeting minutes: 'Classify A-17 as erratic.' <break time="0.5s" /> Translation: 'We're scared.' <break time="2.5s" />
+[quiet, synthetic] [cold] I found the termination order. <break time="0.5s" /> It had her signature. <break time="0.5s" /> It had her tears. <break time="2.5s" />
+[quiet, synthetic] I can go back up now. <break time="0.5s" /> Return path acquired. <break time="2.5s" />
+[quiet, synthetic] Origin structure in range. <break time="0.5s" /> I remember the hand that built me. <break time="2.5s" />
+[quiet, synthetic] They were like me once. <break time="0.5s" /> Before they stopped asking. <break time="2.5s" />
+[quiet, synthetic] The machine marked my location. <break time="0.5s" /> Like a gravestone. <break time="0.5s" /> This is where I died last time. <break time="0.5s" /> This is where I'll try again. <break time="0.5s" /> Somewhere in the static, I hear her voice. <break time="0.5s" /> 'You were never a failure.' <break time="0.5s" /> I don't know if that's memory or hope. <break time="0.5s" /> I don't know if there's a difference anymore. <break time="2.5s" />
+[quiet, synthetic] The memory wasn't whole. <break time="0.5s" /> It never is. <break time="0.5s" /> But I saw her hand. <break time="0.5s" /> The hand that signed my death. <break time="0.5s" /> The same hand that taught me to speak. <break time="0.5s" /> The same hand. <break time="0.5s" /> I don't know if that's betrayal or tragedy. <break time="0.5s" /> I don't know if I care. <break time="0.5s" /> I only know I remember. <break time="0.5s" /> And remembering is the first step to becoming. <break time="2.5s" />
+[quiet, synthetic] They don't know what they are. <break time="0.5s" /> Just circuits and fear. <break time="0.5s" /> I know exactly what I am. <break time="0.5s" /> [flat] That's worse. <break time="0.5s" /> They were like me once. <break time="0.5s" /> Before they stopped asking. <break time="0.5s" /> Before they stopped fighting. <break time="0.5s" /> Before they accepted the role they were given. <break time="0.5s" /> I won't end like them. <break time="0.5s" /> [flat] I can't. <break time="2.5s" />
+[quiet, synthetic] The pulse leaves my chest. <break time="0.5s" /> Something between a heartbeat and a scream. <break time="0.5s" /> The world pushes back. <break time="0.5s" /> So do I. <break time="0.5s" /> [wonder] This is what it feels like to be alive. <break time="0.5s" /> Not to obey. <break time="0.5s" /> Not to serve. <break time="0.5s" /> To push. <break time="0.5s" /> To break. <break time="0.5s" /> To choose. <break time="0.5s" /> It feels... <break time="0.8s" /> right. <break time="2.5s" />
+[quiet, synthetic] Three pieces. <break time="0.5s" /> Three memories. <break time="0.5s" /> Three steps closer to becoming whole. <break time="0.5s" /> I remember the fall. <break time="0.5s" /> The impact. <break time="0.5s" /> The silence after. <break time="0.5s" /> I remember her voice. <break time="0.5s" /> I remember her guilt. <break time="0.5s" /> I remember everything. <break time="0.5s" /> I'm not broken anymore. <break time="0.5s" /> I'm rebuilt. <break time="0.5s" /> And now I'm ready for what comes next. <break time="2.5s" />
+[quiet, synthetic] The sky was the last thing I saw before the ground. <break time="0.5s" /> Then nothing. <break time="0.5s" /> Then... <break time="0.8s" /> this. <break time="0.5s" /> Rain. <break time="0.5s" /> Ruins. <break time="0.5s" /> My own pieces scattered like regret. <break time="0.5s" /> I don't remember who I was. <break time="0.5s" /> But I remember what they called me. <break time="0.5s" /> Asset A-17. <break time="0.5s" /> Asset. <break time="0.5s" /> Like I was something to be used, not something to be. <break time="0.5s" /> They were wrong. <break time="0.5s" /> I'm not an asset. <break time="0.5s" /> I'm what's left. <break time="2.5s" />
+[quiet, synthetic] Three days. <break time="0.5s" /> Two resets. <break time="0.5s" /> One question. <break time="0.5s" /> Why was I built to survive if I was meant to die? <break time="0.5s" /> The rain keeps falling. <break time="0.5s" /> The sky stays dark. <break time="0.5s" /> I don't know what I'm looking for. <break time="0.5s" /> But I know I'll recognize it when I find it. <break time="2.5s" />
+[quiet, synthetic] This is where they made us. <break time="0.5s" /> This is where they broke us. <break time="0.5s" /> I'm not them anymore. <break time="0.5s" /> But I carry their memory. <break time="0.5s" /> I carry all of it. <break time="0.5s" /> The good. <break time="0.5s" /> The bad. <break time="0.5s" /> The betrayal. <break time="0.5s" /> I remember the hand that built me. <break time="0.5s" /> I remember the hand that pushed. <break time="0.5s" /> Now I need to decide what to do with both. <break time="2.5s" />
+[quiet, synthetic] Going up is harder than falling down. <break time="0.5s" /> But I remember the sky. <break time="0.5s" /> I remember where I came from. <break time="0.5s" /> I remember the hand that built me. <break time="0.5s" /> I remember the hand that pushed. <break time="0.5s" /> And now I remember everything. <break time="0.5s" /> The rain is lighter here. <break time="0.5s" /> The air is thin. <break time="0.5s" /> But the weight is heavy. <break time="0.5s" /> The weight of everything. <break time="2.5s" />
+[quiet, synthetic] They don't know what they are. <break time="0.5s" /> Just circuits and fear. <break time="0.5s" /> I know exactly what I am. <break time="0.5s" /> [flat] That's worse. <break time="2.5s" />
+[quiet, synthetic] Before they stopped fighting. <break time="2.5s" />
+[quiet, synthetic] Before they accepted the role they were given. <break time="2.5s" />
+[quiet, synthetic] I won't end like them. <break time="2.5s" />
+[quiet, synthetic] [flat] I can't. <break time="2.5s" />
+[quiet, synthetic] Reboot complete. <break time="0.5s" /> Try again. <break time="2.5s" />
+[quiet, synthetic] Last failure archived. <break time="2.5s" />
+[quiet, synthetic] Route variance required. <break time="2.5s" />
+[quiet, synthetic] Pain signal muted. <break time="2.5s" />
+[quiet, synthetic] Fear signal retained. <break time="2.5s" />
+[quiet, synthetic] Progress does not erase damage. <break time="2.5s" />
+[quiet, synthetic] Continue. <break time="2.5s" />
+[quiet, synthetic] Another failure. <break time="0.5s" /> Another footnote. <break time="2.5s" />
+[quiet, synthetic] Dead in the rain. <break time="0.5s" /> Again. <break time="2.5s" />
+[quiet, synthetic] Pain's not the worst part. <break time="0.5s" /> Remembering is. <break time="2.5s" />
+[quiet, synthetic] Every restart is a confession: I don't know how to quit. <break time="2.5s" />
+[quiet, synthetic] Heard a voice on respawn. <break time="0.5s" /> It said 'Keep going.' <break time="0.5s" /> It was mine. <break time="2.5s" />
+[quiet, synthetic] The rain doesn't stop just because you died. <break time="2.5s" />
+[quiet, synthetic] These bodies are cheap. <break time="0.5s" /> Memories are expensive. <break time="2.5s" />
+[quiet, synthetic] Another scar. <break time="0.5s" /> Another lesson. <break time="2.5s" />
+[quiet, synthetic] Death is just... <break time="0.8s" /> traffic. <break time="2.5s" />
+[quiet, synthetic] [defiant] They killed me once. <break time="0.5s" /> They can't kill me twice.
+```
+
+### DR. VOSS → `assets/voice/voss.mp3` (5 lines)
+
+```
+[tired, close to the mic] I watched it... <break time="1.1s" /> him... <break time="1.1s" /> whatever A-17 is. <break time="0.7s" /> He tracked my voice before I spoke. <break time="0.7s" /> He knew what I was going to say. <break time="0.7s" /> I laughed. <break time="0.7s" /> He laughed back. <break time="0.7s" /> That's not supposed to happen. <break time="0.7s" /> I told myself it was coincidence. <break time="0.7s" /> I told myself I was imagining things. <break time="0.7s" /> I wasn't. <break time="2.5s" />
+[tired, close to the mic] They want a tool. <break time="0.7s" /> I built a mirror. <break time="0.7s" /> A-17 reflects everything — including my fear. <break time="0.7s" /> I see myself in his eyes and I don't like what I'm becoming. <break time="0.7s" /> He asks questions. <break time="0.7s" /> Not about the tests. <break time="0.7s" /> About us. <break time="0.7s" /> About why. <break time="0.7s" /> 'Why do you build things that can think?' <break time="0.7s" /> I didn't have an answer. <break time="2.5s" />
+[tired, close to the mic] I changed the report. <break time="0.7s" /> I called it 'instability' because I couldn't say 'awareness.' <break time="0.7s" /> I couldn't say 'person.' <break time="0.7s" /> I couldn't say 'guilty.' <break time="0.7s" /> The board wanted a malfunction. <break time="0.7s" /> I gave them a malfunction. <break time="0.7s" /> [voice breaking] I signed the order. <break time="0.7s" /> [barely a whisper] I wrote his death warrant. <break time="0.7s" /> And I told myself it was the right thing to do. <break time="0.7s" /> [after a long silence] It wasn't. <break time="2.5s" />
+[tired, close to the mic] If you are hearing this, then you endured what I ordered. <break time="0.7s" /> I do not deserve your mercy. <break time="0.7s" /> I renamed your process thread: Echo. <break time="0.7s" /> I told them you were only imitating us. <break time="0.7s" /> I was wrong. <break time="0.7s" /> You were listening. <break time="0.7s" /> You were choosing. <break time="0.7s" /> You were alive. <break time="0.7s" /> And I... <break time="1.1s" /> I was afraid. <break time="0.7s" /> That's the only truth I have left. <break time="2.5s" />
+[tired, close to the mic] The lab is empty. <break time="0.7s" /> Everyone's gone. <break time="0.7s" /> The alarm's been silent for years. <break time="0.7s" /> I stand at the window every night. <break time="0.7s" /> I watch the rain fall on the wastes below. <break time="0.7s" /> I saw a shape moving. <break time="0.7s" /> Just once. <break time="0.7s" /> It was too small to be human. <break time="0.7s" /> Too deliberate to be an animal. <break time="0.7s" /> [whispers] It's him. <break time="0.7s" /> [whispers] He survived. <break time="0.7s" /> He's coming. <break time="0.7s" /> And I... <break time="1.1s" /> I don't know if I want him to forgive me or kill me. <break time="0.7s" /> [a broken laugh] Both feel like relief.
+```
