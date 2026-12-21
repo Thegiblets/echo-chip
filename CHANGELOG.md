@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### 2026-12-21 — Echo's theme + stronger SFX (D31)
+- Title now plays Echo's theme (motif + bass + beat). Each level plays an ambient version in its own key (Scar A minor 84 bpm, Foundry D minor 92 with heavier kick, Towers E minor 100); the melody comes and goes over a 16-bar cycle. Boss fights switch to a 138 bpm driving version and back.
+- The theme grows with memories: fragments over the whole game add bass, drums (3), arpeggios (5), counter-melody (7), harmony (9). Collecting a fragment plays the 4-note motif.
+- LSDJ-style pulse channels (25% / 12.5% duty). New/stronger SFX: jump, double jump, landing thud, stun, CLANG, boss hit, hurt.
+- Tests: 197.
+
 ### 2026-12-21 — Playtest fixes (Ethan)
 - Crane Mech: waves now check the whole visible mech (`bossTarget`, 76×72) with 8 px tolerance, not just the 40 px body; hits no longer need you by the hammer. Blocked waves show CLANG + sparks; while stuck it pulses a cyan outline and "HIT IT!".
 - Tablets: OPTIONS → ABILITY BUTTONS gets AUTO (bottom right on tablets, top right on phones) plus all four corners; 68 px buttons on tablets. Crane guide tip reworded for touch.

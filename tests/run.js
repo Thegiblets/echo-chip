@@ -131,6 +131,25 @@ t('voice: prologue is the narrator, logs are Voss, thoughts and cards are Chip; 
   eq(L.filter(l => l.where.startsWith('VOICE LOG')).every(l => l.speaker === 'voss'), true); eq(by('chapter card').every(s => s === 'chip'), true);
   eq(L.some(l => l.text.includes('EJECTION PROTOCOL')), false); eq(EC.defaultSettings().vo, 8);
 });
+// ---- D31: Echo's theme ----
+const notesOf = (cfg, from, to, ch) => { const n = []; for (let k = from; k < to; k++) EC.musicStep(cfg, k).forEach(e => { if (!ch || e.ch === ch) n.push(e.note); }); return n; };
+t('music: the title opens on the 4-note motif, each note echoed', () => {
+  const cfg = { mode: 'title', root: 0, layers: EC.themeLayers(0) }; eq(notesOf(cfg, 0, 16, 'lead').slice(0, 4).join(), EC.MOTIF.join()); eq(notesOf(cfg, 0, 16, 'echo').length, 4);
+});
+t('music: layers join as memories return (0, 3, 5, 7, 9 fragments)', () => {
+  const chans = f => new Set([].concat(...Array.from({ length: 256 }, (_, k) => EC.musicStep({ mode: 'level', root: 0, layers: EC.themeLayers(f) }, k).map(e => e.ch))));
+  eq(chans(0).has('kick'), false); eq(chans(3).has('kick'), true); eq(chans(3).has('arp'), false); eq(chans(5).has('arp'), true);
+  eq(chans(5).has('counter'), false); eq(chans(7).has('counter'), true); eq(chans(7).has('harm'), false); eq(chans(9).has('harm'), true);
+});
+t('music: in a level the melody comes and goes (16-bar cycle)', () => {
+  const cfg = { mode: 'level', root: 0, layers: EC.themeLayers(9) };
+  eq(notesOf(cfg, 0, 64, 'lead').length, 0, 'opening bars: bass only'); eq(notesOf(cfg, 64, 128, 'lead').length > 0, true); eq(notesOf(cfg, 128, 192, 'lead').length, 0, 'sparse');
+});
+t('music: each level has its own key; the boss is fast with drums and arps', () => {
+  eq(EC.MUSIC.levels.length, 3); eq(new Set(EC.MUSIC.levels.map(l => l.root)).size, 3);
+  const f = notesOf({ mode: 'level', root: EC.MUSIC.levels[1].root, layers: EC.themeLayers(0) }, 64, 65, 'lead')[0]; eq(f, 69 + 5);
+  eq(EC.MUSIC.boss.bpm > 130, true); const b = EC.musicStep({ mode: 'boss', root: 0, layers: EC.themeLayers(0) }, 0).map(e => e.ch); eq(b.includes('kick') && b.includes('arp'), true);
+});
 t('boot: memory lattice reports FRAGMENTED', () => { eq(EC.BOOT_RESULT[6], 'FRAGMENTED'); });
 t('load: progress 0 → 1', () => { eq(EC.loadProgress(0), 0); eq(EC.loadProgress(EC.SCENE_LEN.load), 1); });
 t('opening: uses STORY_ARC lines verbatim', () => {

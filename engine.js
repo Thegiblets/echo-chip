@@ -870,12 +870,56 @@
   function actSteps(anims, name) { const a = anims && anims[name]; return a ? Math.ceil(a.n * 60 / a.fps) : 30; }
   // Music: MIDI note → Hz.
   function noteHz(n) { return 440 * Math.pow(2, (n - 69) / 12); }
+  // ======== Echo's theme (D31, Ethan's idea): a tiny LSDJ-style tracker. One 4-note motif (A C E D) with a delay echo;
+  // layers join as Chip recovers memories (fragments over the whole game). musicStep(cfg, step) -> note events for one 16th.
+  // Notes are MIDI in A minor and shifted by cfg.root; chords per bar: Am F Dm E.
+  const MOTIF = [69, 72, 76, 74];
+  const THEME = {
+    chords: [[57, 60, 64], [53, 57, 60], [50, 53, 57], [52, 56, 59]],
+    bass: [45, 41, 38, 40],
+    // lead per bar: [pos, note, len] (16ths). Bar 0 is the motif; bar 2 lifts it; bar 3 falls back home.
+    lead: [[[0, 69, 3], [3, 72, 3], [6, 76, 2], [8, 74, 7]], [], [[0, 69, 3], [3, 72, 3], [6, 77, 2], [8, 76, 7]], [[0, 74, 2], [2, 72, 2], [4, 71, 2], [6, 68, 8]]],
+    counter: [[], [[0, 64, 3], [3, 62, 3], [6, 60, 2], [8, 57, 7]], [], [[8, 64, 3], [11, 62, 3], [14, 59, 2]]],   // the motif turned upside down, answering it
+  };
+  const MUSIC = {
+    title: { bpm: 112, root: 0, mode: 'title' },
+    boss: { bpm: 138, root: 0, mode: 'boss' },
+    levels: [{ bpm: 84, root: 0 }, { bpm: 92, root: 5, heavy: 1 }, { bpm: 100, root: 7 }],   // Scar Am, Foundry Dm, Towers Em
+  };
+  function themeLayers(frags) { return { bass: true, full: frags >= 1, drums: frags >= 3, arp: frags >= 5, counter: frags >= 7, harm: frags >= 9 }; }
+  // cfg: { mode: 'title'|'level'|'boss', root, layers, heavy }. Returns [{ ch, note, len, vol }] (ch: lead, echo, harm, counter, bass, arp, kick, snare, hat).
+  function musicStep(cfg, step) {
+    const out = [], L = cfg.layers || themeLayers(0), bar = Math.floor(step / 16) % 4, pos = step % 16, r = cfg.root || 0;
+    const sec = Math.floor(step / 64) % 4;   // levels: 16-bar cycle in 4 sections — 0 bass only, 1 motif, 2 sparse, 3 everything
+    const level = cfg.mode === 'level', boss = cfg.mode === 'boss';
+    const melody = !level || sec === 1 || sec === 3, sparse = level && sec === 2;
+    const bn = THEME.bass[bar] + r;
+    if (boss) { if (pos % 2 === 0) out.push({ ch: 'bass', note: bn + (pos % 4 ? 12 : 0), len: 1, vol: 1 }); }
+    else if (!sparse || pos === 0) {
+      if (pos === 0) out.push({ ch: 'bass', note: bn, len: L.full ? 3 : 8, vol: 1 });
+      if (L.full && (pos === 6 || pos === 10)) out.push({ ch: 'bass', note: bn + (pos === 6 ? 12 : 7), len: 2, vol: 0.8 });
+    }
+    if (melody) {
+      THEME.lead[bar].forEach(([p, n, len]) => {
+        if (p === pos) { out.push({ ch: 'lead', note: n + r, len, vol: 1 }); if (L.harm) out.push({ ch: 'harm', note: n + r - 5, len, vol: 0.6 }); }
+        if (p + 3 === pos) out.push({ ch: 'echo', note: n + r, len: Math.min(len, 3), vol: 0.35 });   // the delay echo
+      });
+      if (L.counter || boss) THEME.counter[bar].forEach(([p, n, len]) => { if (p === pos) out.push({ ch: 'counter', note: n + r, len, vol: 0.7 }); });
+    }
+    if ((L.arp || boss) && !sparse && (melody || sec === 0)) { const c = THEME.chords[bar]; out.push({ ch: 'arp', note: c[pos % 3] + r + 12 + (pos % 6 >= 3 ? 12 : 0), len: 1, vol: 0.5 }); }
+    if ((L.drums || boss || cfg.mode === 'title') && !(level && sec === 0)) {
+      if (pos === 0 || pos === 8 || (boss || cfg.heavy) && pos === 10) out.push({ ch: 'kick', len: 2, vol: 1 });
+      if (pos === 4 || pos === 12) out.push({ ch: 'snare', len: 2, vol: 0.8 });
+      if (pos % 2 === 1 && !sparse) out.push({ ch: 'hat', len: 1, vol: 0.5 });
+    }
+    return out;
+  }
 
   const EC = { W, H, STEP, MAX_STEPS, advance, KEYMAP, ACTIONS, createInput, magnetHalf,
     GRAVITY, RUN_SPEED, JUMP_VEL, FLOOR_Y, createBox, stepBox, DJUMP_VEL, JUMP_CUT, COYOTE, BUFFER, MAX_FALL, stepCamera, CAM_TOP, CAM_BOT, TOWER, FOUNDRY, TOWERS, LEVELS, TESTROOM, makeHusk, resetHusks, stepHusks, huskKills, BOSS_TYPES, makeBoss, stepBosses, bossKills, bossesDown, bossHz, bossTarget, bossActive, CHIP_HP, HURT_INV, createRun, spawn, fireWave, stepWaves, touchCheckpoint, stepRun, solidsFor, makeSave, parseSave, SAVE_KEY,
     HUSK_W, HUSK_H, HUSK_ART_W, HUSK_ART_H, STUN_STEPS, WAVE_COST, WAVE_CD, WAVE_R_WEAK, WAVE_R_FULL, REFUND, DEATH_STEPS, atGoal, stepMagnet, stepCrates, resetCrates, collect, shardTarget, instLevel, PART_TEXT,
     MAG_RANGE, MAG_STR, EN_MAX, EN_DRAIN, EN_REGEN, EN_DELAY, CLIMB_SPEED, CHIP_W, CHIP_H, overlaps, STREET, buildSolids,
-    BOOT_LINES, BOOT_RESULT, OPENING, SCENE_LEN, LINE_STEPS, createDirector, stepDirector, bootView, loadProgress, openingView, PROLOGUE, prologueView, prologueStart, prologueLen, CRAWL_SPEED, CRAWL_LH, noteHz, chipFrame, actSteps, lineLen, VID_STEPS, IMPACT_AT,
+    BOOT_LINES, BOOT_RESULT, OPENING, SCENE_LEN, LINE_STEPS, createDirector, stepDirector, bootView, loadProgress, openingView, PROLOGUE, prologueView, prologueStart, prologueLen, CRAWL_SPEED, CRAWL_LH, noteHz, MOTIF, THEME, MUSIC, themeLayers, musicStep, chipFrame, actSteps, lineLen, VID_STEPS, IMPACT_AT,
     PAL, HAZ_COLOR, contrast, rng, makeWeather, stepWeather, flicker, lightning, LIGHTNING_PERIOD, governor, Q_WEATHER, dpadDirs, swipeDirs, swipeLeash, isTap, ablCorner, SWIPE_LEASH,
     GUIDE, guideText, voiceId, voiceLines, STORY, createStory, storyEvents, storyTake, storyNextOffer, SETTINGS_KEY, defaultSettings, parseSettings, menuRows, menuTitle, createMenu, stepMenu, tapMenu, LEVEL_NAMES };
   if (typeof module !== 'undefined' && module.exports) module.exports = EC;
